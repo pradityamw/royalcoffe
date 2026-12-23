@@ -44,10 +44,10 @@
     </div>
 
     @if(session('success'))
-        <script>document.addEventListener('DOMContentLoaded', () => window.toast?.success(@json(session('success'))));</script>
+        <script>document.addEventListener('DOMContentLoaded', () => window.toast?.success({{ \Illuminate\Support\Js::from(session('success')) }}));</script>
     @endif
     @if(session('error'))
-        <script>document.addEventListener('DOMContentLoaded', () => window.toast?.error(@json(session('error'))));</script>
+        <script>document.addEventListener('DOMContentLoaded', () => window.toast?.error({{ \Illuminate\Support\Js::from(session('error')) }}));</script>
     @endif
 
     @stack('scripts')

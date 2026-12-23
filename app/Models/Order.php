@@ -13,7 +13,9 @@ class Order extends Model
 
     protected $fillable = [
         'invoice_number',
+        'idempotency_key',
         'table_id',
+        'cashier_id',
         'customer_name',
         'subtotal',
         'tax',

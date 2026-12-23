@@ -159,9 +159,9 @@
 <script>
 function customerOrder() {
     return {
-        table: @json($table),
-        categories: @json($categories),
-        products: @json($products),
+        table: {{ \Illuminate\Support\Js::from($table) }},
+        categories: {{ \Illuminate\Support\Js::from($categories) }},
+        products: {{ \Illuminate\Support\Js::from($products) }},
         selectedCategory: 'all',
         searchQuery: '',
         cart: [],
@@ -248,6 +248,7 @@ function customerOrder() {
                 const order = await window.apiFetch('/api/public/orders', {
                     method: 'POST',
                     body: JSON.stringify({
+                        idempotency_key: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()),
                         table_id: this.table ? this.table.id : null,
                         customer_name: this.customerName.trim(),
                         payment_method: this.paymentMethod,

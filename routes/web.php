@@ -15,7 +15,7 @@ Route::get('/', fn () => redirect()->route('login'));
 // Auth Routes
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.post');
-Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 // Public QR Ordering Route
 Route::get('/order/{table_id}', [OrderPublicController::class, 'show'])->name('order.public');
@@ -47,7 +47,7 @@ Route::middleware('auth')->prefix('dashboard')->group(function () {
 });
 
 // Authenticated Internal APIs (Session + CSRF)
-Route::middleware('auth')->prefix('api')->group(function () {
+Route::middleware(['auth', 'throttle:api'])->prefix('api')->group(function () {
     // Dashboard Summary
     Route::get('/dashboard', [OrderController::class, 'dashboardData'])->middleware('role:owner');
 

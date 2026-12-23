@@ -13,13 +13,24 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
 class OrderController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', Order::class);
+
+        $validated = $request->validate([
+            'filter' => ['nullable', 'in:active,completed'],
+            'payment_status' => ['nullable', 'in:paid,unpaid'],
+            'is_continued' => ['nullable'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
         $user = $request->user();
         $query = Order::with(['table', 'orderItems.product']);
 
@@ -28,12 +39,15 @@ class OrderController extends Controller
             $query->where('is_continued', true);
         } elseif ($user->role === 'waiter') {
             $query->where('is_continued', false);
-        } elseif ($request->has('is_continued')) {
-            $query->where('is_continued', filter_var($request->input('is_continued'), FILTER_VALIDATE_BOOLEAN));
+        } elseif ($user->role === 'cashier' && ! empty($validated['payment_status'])) {
+            // Cashiers only view their own POS shift transaction history
+            $query->where('cashier_id', $user->id);
+        } elseif (array_key_exists('is_continued', $validated)) {
+            $query->where('is_continued', filter_var($validated['is_continued'], FILTER_VALIDATE_BOOLEAN));
         }
 
-        if ($request->filled('filter')) {
-            if ($request->input('filter') === 'active') {
+        if (! empty($validated['filter'])) {
+            if ($validated['filter'] === 'active') {
                 $query->whereIn('order_status', ['new', 'preparing', 'ready'])
                     ->orderBy('created_at', 'asc');
             } else {
@@ -44,13 +58,12 @@ class OrderController extends Controller
             $query->orderBy('created_at', 'desc');
         }
 
-        if ($request->filled('payment_status') && in_array($user->role, ['owner', 'cashier'], true)) {
-            $query->where('payment_status', $request->input('payment_status'));
+        if (! empty($validated['payment_status']) && in_array($user->role, ['owner', 'cashier'], true)) {
+            $query->where('payment_status', $validated['payment_status']);
         }
 
-        if ($request->filled('limit')) {
-            $limit = min(100, max(1, (int) $request->input('limit')));
-            $query->limit($limit);
+        if (! empty($validated['limit'])) {
+            $query->limit((int) $validated['limit']);
         }
 
         return response()->json($query->get());
@@ -58,9 +71,11 @@ class OrderController extends Controller
 
     public function dashboardData(): JsonResponse
     {
+        Gate::authorize('view-owner-dashboard');
+
         return response()->json([
             'orders' => Order::with(['table', 'orderItems.product'])->orderBy('created_at', 'desc')->get(),
-            'tables' => CafeTable::orderByRaw('LENGTH(table_number), table_number')->get(),
+            'tables' => CafeTable::all()->sortBy('table_number', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'products' => Product::orderBy('name')->get(),
             'categories' => Category::orderBy('name')->get(),
         ]);
@@ -71,7 +86,10 @@ class OrderController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('createPos', Order::class);
+
         $validated = $request->validate([
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
             'table_id' => ['nullable', 'uuid', 'exists:tables,id'],
             'customer_name' => ['nullable', 'string', 'max:255'],
             'payment_method' => ['required', 'in:cash,qris,transfer'],
@@ -97,6 +115,7 @@ class OrderController extends Controller
     public function storePublic(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
             'table_id' => ['required', 'uuid', 'exists:tables,id'],
             'customer_name' => ['required', 'string', 'max:255'],
             'payment_method' => ['required', 'in:cash,qris,transfer'],
@@ -116,107 +135,134 @@ class OrderController extends Controller
 
     private function createOrderTransaction(array $validated, bool $isPos, float $discountPercent, Request $request): JsonResponse
     {
-        $result = DB::transaction(function () use ($validated, $isPos, $discountPercent) {
-            $subtotal = 0;
-            $preparedItems = [];
+        $idempotencyKey = $validated['idempotency_key'] ?? null;
 
-            foreach ($validated['items'] as $itemData) {
-                $product = Product::lockForUpdate()->findOrFail($itemData['product_id']);
-                $qty = (int) $itemData['qty'];
-
-                if (! $product->is_active) {
-                    abort(422, "Produk {$product->name} sedang tidak tersedia.");
-                }
-
-                if ($product->stock < $qty) {
-                    abort(422, "Stok {$product->name} tidak mencukupi (tersisa {$product->stock}).");
-                }
-
-                $lineSubtotal = $product->price * $qty;
-                $subtotal += $lineSubtotal;
-
-                $preparedItems[] = [
-                    'product' => $product,
-                    'qty' => $qty,
-                    'price' => $product->price,
-                    'subtotal' => $lineSubtotal,
-                    'notes' => $itemData['notes'] ?? null,
-                ];
+        if ($idempotencyKey) {
+            $existing = Order::with(['table', 'orderItems.product'])
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+            if ($existing) {
+                return response()->json($existing, 200);
             }
-
-            $discountAmount = $subtotal * ($discountPercent / 100);
-            $tax = ($subtotal - $discountAmount) * 0.1;
-            $total = ($subtotal - $discountAmount) + $tax;
-
-            $invoiceNumber = 'INV-' . now()->format('ymd') . '-' . random_int(1000, 9999);
-
-            $order = Order::create([
-                'invoice_number' => $invoiceNumber,
-                'table_id' => $validated['table_id'] ?? null,
-                'customer_name' => $validated['customer_name'] ?: ($isPos ? 'Pelanggan Kasir' : 'Pelanggan QR'),
-                'subtotal' => $subtotal,
-                'tax' => $tax,
-                'total' => $total,
-                'payment_method' => $validated['payment_method'] ?? 'cash',
-                'payment_status' => $isPos ? 'paid' : 'unpaid',
-                'order_status' => 'new',
-                'is_continued' => $isPos,
-            ]);
-
-            foreach ($preparedItems as $item) {
-                OrderItem::create([
-                    'order_id' => $order->id,
-                    'product_id' => $item['product']->id,
-                    'qty' => $item['qty'],
-                    'price' => $item['price'],
-                    'subtotal' => $item['subtotal'],
-                    'notes' => $item['notes'],
-                ]);
-
-                $item['product']->decrement('stock', $item['qty']);
-            }
-
-            $updatedTable = null;
-            if (! empty($validated['table_id'])) {
-                $updatedTable = CafeTable::find($validated['table_id']);
-                if ($updatedTable) {
-                    $updatedTable->update(['status' => 'occupied']);
-                }
-            }
-
-            $order->load(['table', 'orderItems.product']);
-
-            return [$order, $updatedTable];
-        });
-
-        [$order, $updatedTable] = $result;
-
-        Log::channel('audit')->info('order.created', [
-            'order_id' => $order->id,
-            'invoice' => $order->invoice_number,
-            'source' => $isPos ? 'pos' : 'qr',
-            'discount_percent' => $discountPercent,
-            'total' => $order->total,
-            'actor_id' => $request->user()?->id,
-            'actor_role' => $request->user()?->role ?? 'public',
-            'ip' => $request->ip(),
-        ]);
-
-        broadcast(new OrderCreated($order));
-        if ($updatedTable) {
-            broadcast(new TableUpdated($updatedTable, 'updated'));
         }
 
-        return response()->json($order, 201);
+        $lock = $idempotencyKey ? Cache::lock('checkout:' . $idempotencyKey, 10) : null;
+        if ($lock && ! $lock->get()) {
+            return response()->json(['error' => 'Transaksi sedang diproses, harap tunggu.'], 409);
+        }
+
+        try {
+            if ($idempotencyKey) {
+                $existing = Order::with(['table', 'orderItems.product'])
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+                if ($existing) {
+                    return response()->json($existing, 200);
+                }
+            }
+
+            $result = DB::transaction(function () use ($validated, $isPos, $discountPercent, $idempotencyKey, $request) {
+                $subtotal = 0;
+                $preparedItems = [];
+
+                foreach ($validated['items'] as $itemData) {
+                    $product = Product::lockForUpdate()->findOrFail($itemData['product_id']);
+                    $qty = (int) $itemData['qty'];
+
+                    if (! $product->is_active) {
+                        abort(422, "Produk {$product->name} sedang tidak tersedia.");
+                    }
+
+                    if ($product->stock < $qty) {
+                        abort(422, "Stok {$product->name} tidak mencukupi (tersisa {$product->stock}).");
+                    }
+
+                    $lineSubtotal = $product->price * $qty;
+                    $subtotal += $lineSubtotal;
+
+                    $preparedItems[] = [
+                        'product' => $product,
+                        'qty' => $qty,
+                        'price' => $product->price,
+                        'subtotal' => $lineSubtotal,
+                        'notes' => $itemData['notes'] ?? null,
+                    ];
+                }
+
+                $discountAmount = $subtotal * ($discountPercent / 100);
+                $tax = ($subtotal - $discountAmount) * 0.1;
+                $total = ($subtotal - $discountAmount) + $tax;
+
+                $invoiceNumber = 'INV-' . now()->format('ymd') . '-' . random_int(1000, 9999);
+
+                $order = Order::create([
+                    'invoice_number' => $invoiceNumber,
+                    'idempotency_key' => $idempotencyKey,
+                    'table_id' => $validated['table_id'] ?? null,
+                    'cashier_id' => $isPos ? $request->user()?->id : null,
+                    'customer_name' => ($validated['customer_name'] ?? null) ?: ($isPos ? 'Pelanggan Kasir' : 'Pelanggan QR'),
+                    'subtotal' => $subtotal,
+                    'tax' => $tax,
+                    'total' => $total,
+                    'payment_method' => $validated['payment_method'] ?? 'cash',
+                    'payment_status' => $isPos ? 'paid' : 'unpaid',
+                    'order_status' => 'new',
+                    'is_continued' => $isPos,
+                ]);
+
+                foreach ($preparedItems as $item) {
+                    OrderItem::create([
+                        'order_id' => $order->id,
+                        'product_id' => $item['product']->id,
+                        'qty' => $item['qty'],
+                        'price' => $item['price'],
+                        'subtotal' => $item['subtotal'],
+                        'notes' => $item['notes'],
+                    ]);
+
+                    $item['product']->decrement('stock', $item['qty']);
+                }
+
+                $updatedTable = null;
+                if (! empty($validated['table_id'])) {
+                    $updatedTable = CafeTable::find($validated['table_id']);
+                    if ($updatedTable) {
+                        $updatedTable->update(['status' => 'occupied']);
+                    }
+                }
+
+                $order->load(['table', 'orderItems.product']);
+
+                return [$order, $updatedTable];
+            });
+
+            [$order, $updatedTable] = $result;
+
+            Log::channel('audit')->info('order.created', [
+                'order_id' => $order->id,
+                'invoice' => $order->invoice_number,
+                'source' => $isPos ? 'pos' : 'qr',
+                'discount_percent' => $discountPercent,
+                'total' => $order->total,
+                'actor_id' => $request->user()?->id,
+                'actor_role' => $request->user()?->role ?? 'public',
+                'ip' => $request->ip(),
+            ]);
+
+            broadcast(new OrderCreated($order));
+            if ($updatedTable) {
+                broadcast(new TableUpdated($updatedTable, 'updated'));
+            }
+
+            return response()->json($order, 201);
+        } finally {
+            $lock?->release();
+        }
     }
 
     public function updateStatus(Request $request, Order $order): JsonResponse
     {
         $user = $request->user();
-
-        if (in_array($order->order_status, ['completed', 'cancelled'], true)) {
-            return response()->json(['error' => 'Pesanan yang sudah selesai atau dibatalkan tidak dapat diubah.'], 422);
-        }
 
         $validated = $request->validate([
             'order_status' => ['sometimes', 'in:new,preparing,ready,completed,cancelled'],
@@ -244,33 +290,52 @@ class OrderController extends Controller
             return response()->json(['error' => 'Forbidden'], 403);
         }
 
-        // Validate KDS order_status transition sequence
-        if (isset($validated['order_status']) && $validated['order_status'] !== $order->order_status) {
-            $allowedTransitions = [
-                'new' => ['preparing', 'cancelled'],
-                'preparing' => ['ready', 'cancelled'],
-                'ready' => ['completed', 'cancelled'],
-            ];
-            $allowed = $allowedTransitions[$order->order_status] ?? [];
-            if (! in_array($validated['order_status'], $allowed, true)) {
-                return response()->json(['error' => 'Transisi status pesanan tidak valid.'], 422);
-            }
-        }
+        $updatedOrder = DB::transaction(function () use ($order, $validated) {
+            $lockedOrder = Order::with('orderItems')->lockForUpdate()->findOrFail($order->id);
 
-        $order->update($validated);
-        $order->load(['table', 'orderItems.product']);
+            if (in_array($lockedOrder->order_status, ['completed', 'cancelled'], true)) {
+                abort(422, 'Pesanan yang sudah selesai atau dibatalkan tidak dapat diubah.');
+            }
+
+            if (isset($validated['order_status']) && $validated['order_status'] !== $lockedOrder->order_status) {
+                $allowedTransitions = [
+                    'new' => ['preparing', 'cancelled'],
+                    'preparing' => ['ready', 'cancelled'],
+                    'ready' => ['completed', 'cancelled'],
+                ];
+                $allowed = $allowedTransitions[$lockedOrder->order_status] ?? [];
+                if (! in_array($validated['order_status'], $allowed, true)) {
+                    abort(422, 'Transisi status pesanan tidak valid.');
+                }
+
+                // Atomically restore product stock when cancelling an order
+                if ($validated['order_status'] === 'cancelled') {
+                    foreach ($lockedOrder->orderItems as $item) {
+                        if ($item->product_id) {
+                            $product = Product::lockForUpdate()->find($item->product_id);
+                            $product?->increment('stock', $item->qty);
+                        }
+                    }
+                }
+            }
+
+            $lockedOrder->update($validated);
+            $lockedOrder->load(['table', 'orderItems.product']);
+
+            return $lockedOrder;
+        });
 
         Log::channel('audit')->info('order.updated', [
-            'order_id' => $order->id,
-            'invoice' => $order->invoice_number,
+            'order_id' => $updatedOrder->id,
+            'invoice' => $updatedOrder->invoice_number,
             'changes' => $validated,
             'actor_id' => $user->id,
             'actor_role' => $user->role,
             'ip' => $request->ip(),
         ]);
 
-        broadcast(new OrderUpdated($order));
+        broadcast(new OrderUpdated($updatedOrder));
 
-        return response()->json($order);
+        return response()->json($updatedOrder);
     }
 }

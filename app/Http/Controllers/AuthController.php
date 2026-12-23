@@ -30,9 +30,11 @@ class AuthController extends Controller
             'password.min' => 'Password minimal 6 karakter',
         ]);
 
+        $credentials['email'] = strtolower(trim($credentials['email']));
+
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             \Illuminate\Support\Facades\Log::channel('audit')->warning('auth.login_failed', [
-                'email' => strtolower($credentials['email']),
+                'email' => $credentials['email'],
                 'ip' => $request->ip(),
             ]);
 
@@ -56,6 +58,15 @@ class AuthController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        if ($user) {
+            \Illuminate\Support\Facades\Log::channel('audit')->info('auth.logout', [
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'ip' => $request->ip(),
+            ]);
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

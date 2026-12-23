@@ -12,8 +12,13 @@ class ReportController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $startDate = $request->input('start_date', now()->subDays(30)->toDateString());
-        $endDate = $request->input('end_date', now()->toDateString());
+        $validated = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+        ]);
+
+        $startDate = $validated['start_date'] ?? now()->subDays(30)->toDateString();
+        $endDate = $validated['end_date'] ?? now()->toDateString();
 
         $orders = Order::where('payment_status', 'paid')
             ->whereDate('created_at', '>=', $startDate)

@@ -384,6 +384,7 @@ function posTerminal() {
                 const order = await window.apiFetch('/api/orders', {
                     method: 'POST',
                     body: JSON.stringify({
+                        idempotency_key: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()),
                         table_id: this.selectedTableId || null,
                         customer_name: this.customerName || 'Pelanggan Kasir',
                         payment_method: this.paymentMethod,
