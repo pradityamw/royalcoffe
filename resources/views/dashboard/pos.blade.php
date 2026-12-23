@@ -25,15 +25,10 @@
     <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-0 no-print">
         <!-- Left: Product Catalog -->
         <div class="lg:col-span-8 flex flex-col gap-4 min-h-0">
-            <!-- Search & Barcode Bar -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-shrink-0">
-                <input type="text" x-model="searchQuery" placeholder="Cari menu atau barcode..."
-                       class="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:border-coffee-700">
-                <form @submit.prevent="handleBarcodeSubmit()" class="flex gap-2">
-                    <input type="text" x-model="barcodeQuery" placeholder="Scan Barcode lalu Enter..."
-                           class="flex-1 px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:border-coffee-700">
-                    <button type="submit" class="px-4 py-2.5 bg-coffee-700 text-white rounded-xl text-xs font-bold cursor-pointer">Scan</button>
-                </form>
+            <!-- Search Bar -->
+            <div class="flex-shrink-0">
+                <input type="text" x-model="searchQuery" placeholder="Cari menu..."
+                       class="w-full px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:border-coffee-700">
             </div>
 
             <!-- Categories -->
