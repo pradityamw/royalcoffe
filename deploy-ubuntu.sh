@@ -69,9 +69,13 @@ echo ">>> [4/7] Setup Database..."
 if [[ "$DB_CHOICE" == "2" ]]; then
   apt-get install -y mysql-server
   systemctl enable --now mysql
-  mysql -e "CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\`;"
-  mysql -e "CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';"
-  mysql -e "GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost'; FLUSH PRIVILEGES;"
+  DB_PASS_ESC=${DB_PASS//\'/\'\'}
+  mysql <<SQL
+CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\`;
+CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS_ESC}';
+GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
 fi
 
 echo ">>> [5/7] Setup .env, Composer, Build Vite & Migrasi..."
@@ -97,6 +101,10 @@ REVERB_SECRET=$(openssl rand -hex 10)
 set_env "APP_ENV" "production"
 set_env "APP_DEBUG" "false"
 set_env "APP_URL" "${SCHEME}://${SERVER_HOST}"
+set_env "SESSION_ENCRYPT" "true"
+if [[ "$USE_SSL" =~ ^[Yy]$ ]]; then
+  set_env "SESSION_SECURE_COOKIE" "true"
+fi
 
 if [[ "$DB_CHOICE" == "2" ]]; then
   set_env "DB_CONNECTION" "mysql"

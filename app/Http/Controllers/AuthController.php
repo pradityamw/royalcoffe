@@ -31,6 +31,11 @@ class AuthController extends Controller
         ]);
 
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+            \Illuminate\Support\Facades\Log::channel('audit')->warning('auth.login_failed', [
+                'email' => strtolower($credentials['email']),
+                'ip' => $request->ip(),
+            ]);
+
             return back()
                 ->withErrors(['email' => 'Email atau password salah'])
                 ->onlyInput('email');
@@ -39,6 +44,11 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
+        \Illuminate\Support\Facades\Log::channel('audit')->info('auth.login_success', [
+            'user_id' => $user->id,
+            'role' => $user->role,
+            'ip' => $request->ip(),
+        ]);
 
         return redirect()->intended($user->homeRoute())
             ->with('success', "Selamat datang kembali, {$user->fullname}!");

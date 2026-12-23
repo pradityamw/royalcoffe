@@ -31,8 +31,8 @@ class ProductController extends Controller
             'category_id' => ['nullable', 'uuid', 'exists:categories,id'],
             'price' => ['required', 'numeric', 'min:0'],
             'stock' => ['required', 'integer', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'image_url' => ['nullable', 'string', 'max:1000'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'image_url' => ['nullable', 'url:http,https', 'max:1000'],
             'is_active' => ['boolean'],
         ]);
 
@@ -49,8 +49,8 @@ class ProductController extends Controller
             'category_id' => ['nullable', 'uuid', 'exists:categories,id'],
             'price' => ['required', 'numeric', 'min:0'],
             'stock' => ['required', 'integer', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'image_url' => ['nullable', 'string', 'max:1000'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'image_url' => ['nullable', 'url:http,https', 'max:1000'],
             'is_active' => ['boolean'],
         ]);
 
@@ -69,10 +69,15 @@ class ProductController extends Controller
     public function uploadImage(Request $request): JsonResponse
     {
         $request->validate([
-            'image' => ['required', 'image', 'max:4096'],
+            'image' => ['required', 'file', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ]);
 
-        $path = $request->file('image')->store('products', 'public');
+        $file = $request->file('image');
+        if (@getimagesize($file->getRealPath()) === false) {
+            return response()->json(['error' => 'File gambar tidak valid.'], 422);
+        }
+
+        $path = $file->store('products', 'public');
 
         return response()->json([
             'url' => asset('storage/' . $path),

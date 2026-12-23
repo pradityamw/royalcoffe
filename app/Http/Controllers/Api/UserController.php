@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 
 class UserController extends Controller
 {
@@ -20,15 +21,22 @@ class UserController extends Controller
         $validated = $request->validate([
             'fullname' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:8'],
             'role' => ['required', 'in:owner,cashier,kitchen,waiter'],
         ]);
 
         $user = User::create([
             'fullname' => trim($validated['fullname']),
-            'email' => trim($validated['email']),
+            'email' => strtolower(trim($validated['email'])),
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
+        ]);
+
+        Log::channel('audit')->info('user.created', [
+            'target_user_id' => $user->id,
+            'target_role' => $user->role,
+            'actor_id' => $request->user()->id,
+            'ip' => $request->ip(),
         ]);
 
         return response()->json($user, 201);
@@ -39,7 +47,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'fullname' => ['required', 'string', 'max:255'],
             'role' => ['required', 'in:owner,cashier,kitchen,waiter'],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:8'],
         ]);
 
         $data = [
@@ -53,6 +61,14 @@ class UserController extends Controller
 
         $user->update($data);
 
+        Log::channel('audit')->info('user.updated', [
+            'target_user_id' => $user->id,
+            'target_role' => $user->role,
+            'password_changed' => ! empty($validated['password']),
+            'actor_id' => $request->user()->id,
+            'ip' => $request->ip(),
+        ]);
+
         return response()->json($user);
     }
 
@@ -62,7 +78,14 @@ class UserController extends Controller
             return response()->json(['error' => 'Tidak dapat menghapus akun yang sedang login'], 422);
         }
 
+        $targetId = $user->id;
         $user->delete();
+
+        Log::channel('audit')->info('user.deleted', [
+            'target_user_id' => $targetId,
+            'actor_id' => $request->user()->id,
+            'ip' => $request->ip(),
+        ]);
 
         return response()->json(['success' => true]);
     }

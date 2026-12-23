@@ -14,7 +14,7 @@ Route::get('/', fn () => redirect()->route('login'));
 
 // Auth Routes
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login'])->name('login.post');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.post');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Public QR Ordering Route
@@ -22,8 +22,8 @@ Route::get('/order/{table_id}', [OrderPublicController::class, 'show'])->name('o
 
 // Public API for QR Ordering & Call Waiter
 Route::prefix('api/public')->group(function () {
-    Route::post('/orders', [OrderController::class, 'store']);
-    Route::post('/tables/{table}/call-waiter', [TableController::class, 'callWaiter']);
+    Route::post('/orders', [OrderController::class, 'storePublic'])->middleware('throttle:public-order');
+    Route::post('/tables/{table}/call-waiter', [TableController::class, 'callWaiter'])->middleware('throttle:call-waiter');
 });
 
 // Authenticated Dashboard Views
@@ -59,7 +59,7 @@ Route::middleware('auth')->prefix('api')->group(function () {
     // Tables
     Route::get('/tables', [TableController::class, 'index']);
     Route::post('/tables', [TableController::class, 'store'])->middleware('role:owner');
-    Route::patch('/tables/{table}/status', [TableController::class, 'updateStatus']);
+    Route::patch('/tables/{table}/status', [TableController::class, 'updateStatus'])->middleware('role:owner,cashier,waiter');
     Route::post('/tables/{table}/clear-call', [TableController::class, 'clearCall'])->middleware('role:owner,cashier,waiter');
     Route::delete('/tables/{table}', [TableController::class, 'destroy'])->middleware('role:owner');
 
