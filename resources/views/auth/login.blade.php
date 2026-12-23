@@ -63,7 +63,7 @@
 
         <div class="px-8 py-4 bg-stone-50 border-t border-stone-100 text-center">
             <p class="text-xs text-stone-400">
-                Akses sistem POS & Manajemen Royall Coffe (Laravel + Reverb Realtime).
+                Akses sistem POS & Manajemen Royall Coffe.
             </p>
         </div>
     </div>

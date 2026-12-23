@@ -8,7 +8,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-coffee-950">Kitchen Display System (KDS)</h1>
-            <p class="text-sm text-stone-500">Antrean pesanan dapur secara realtime melalui Laravel Reverb.</p>
+            <p class="text-sm text-stone-500">Antrean pesanan dapur secara realtime.</p>
         </div>
 
         <div class="flex items-center gap-2">

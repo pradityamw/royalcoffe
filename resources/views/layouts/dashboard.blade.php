@@ -50,7 +50,7 @@
             </div>
             <div>
                 <h1 class="font-bold text-coffee-950 text-sm leading-none">Royall Coffe</h1>
-                <p class="text-[10px] text-stone-400 mt-0.5">Laravel + Reverb</p>
+                <p class="text-[10px] text-stone-400 mt-0.5">Management System</p>
             </div>
             <button class="lg:hidden ml-auto text-stone-400 hover:text-stone-700" @click="sidebarOpen = false">&times;</button>
         </div>
@@ -105,11 +105,6 @@
             </div>
 
             <div class="flex items-center gap-3">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border"
-                      :class="reverbConnected ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'">
-                    <span class="w-2 h-2 rounded-full" :class="reverbConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'"></span>
-                    <span x-text="reverbConnected ? 'Reverb Live' : 'Connecting...'"></span>
-                </span>
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-coffee-100 text-coffee-800">
                     {{ $roleLabel }}
                 </span>
