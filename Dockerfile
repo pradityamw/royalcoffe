@@ -8,8 +8,8 @@ COPY resources ./resources
 COPY public ./public
 RUN npm run build
 
-# Stage 2: PHP 8.3 + Apache runtime
-FROM php:8.3-apache
+# Stage 2: PHP 8.4 + Apache runtime
+FROM php:8.4-apache
 
 # Install system dependencies and PHP extensions
 RUN apt-get update && apt-get install -y --no-install-recommends \
