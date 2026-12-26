@@ -486,8 +486,8 @@ class OrderController extends Controller
 
             if (isset($validated['order_status']) && $validated['order_status'] !== $lockedOrder->order_status) {
                 $allowedTransitions = [
-                    'new' => ['preparing', 'cancelled'],
-                    'preparing' => ['ready', 'cancelled'],
+                    'new' => ['preparing', 'completed', 'cancelled'],
+                    'preparing' => ['ready', 'completed', 'cancelled'],
                     'ready' => ['completed', 'cancelled'],
                 ];
                 $allowed = $allowedTransitions[$lockedOrder->order_status] ?? [];

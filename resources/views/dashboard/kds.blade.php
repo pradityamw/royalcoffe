@@ -46,10 +46,10 @@
                           :class="{
                               'bg-rose-100 text-rose-700': order.order_status === 'new',
                               'bg-amber-100 text-amber-700': order.order_status === 'preparing',
-                              'bg-emerald-100 text-emerald-700': order.order_status === 'ready',
-                              'bg-stone-200 text-stone-700': order.order_status === 'completed' || order.order_status === 'cancelled'
+                              'bg-emerald-100 text-emerald-700': order.order_status === 'ready' || order.order_status === 'completed',
+                              'bg-stone-200 text-stone-700': order.order_status === 'cancelled'
                           }"
-                          x-text="order.order_status"></span>
+                          x-text="formatStatus(order.order_status)"></span>
                 </div>
 
                 <div class="p-4 flex-1 space-y-2.5">
@@ -67,17 +67,14 @@
                 </div>
 
                 <div x-show="filter === 'active'" class="p-4 border-t border-stone-100 bg-stone-50/40 flex items-center gap-2">
-                    <button @click="advanceStatus(order)"
-                            class="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-sm cursor-pointer transition-all"
-                            :class="{
-                                'bg-amber-600 hover:bg-amber-700': order.order_status === 'new',
-                                'bg-emerald-600 hover:bg-emerald-700': order.order_status === 'preparing',
-                                'bg-coffee-700 hover:bg-coffee-800': order.order_status === 'ready'
-                            }"
-                            x-text="order.order_status === 'new' ? 'Mulai Masak / Seduh' : (order.order_status === 'preparing' ? 'Tandai Siap Saji' : 'Selesaikan Pesanan')"></button>
-                    <button @click="cancelOrder(order.id)"
-                            class="py-2.5 px-3 rounded-xl font-bold text-xs bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer">
-                        Batal
+                    <button @click="setOrderStatus(order, 'preparing')"
+                            :disabled="order.order_status !== 'new'"
+                            class="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs shadow-sm cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed bg-amber-600 hover:bg-amber-700 text-white">
+                        Sedang Dibuat
+                    </button>
+                    <button @click="setOrderStatus(order, 'completed')"
+                            class="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs shadow-sm cursor-pointer transition-all bg-emerald-600 hover:bg-emerald-700 text-white">
+                        Sudah Selesai
                     </button>
                 </div>
             </div>
@@ -167,9 +164,18 @@ function kdsBoard() {
             }
         },
 
-        async advanceStatus(order) {
-            const nextMap = { new: 'preparing', preparing: 'ready', ready: 'completed' };
-            const nextStatus = nextMap[order.order_status];
+        formatStatus(status) {
+            const map = {
+                new: 'Baru',
+                preparing: 'Sedang Dibuat',
+                ready: 'Siap Saji',
+                completed: 'Sudah Selesai',
+                cancelled: 'Dibatalkan',
+            };
+            return map[status] || status;
+        },
+
+        async setOrderStatus(order, nextStatus) {
             if (!nextStatus) return;
 
             try {
@@ -177,7 +183,8 @@ function kdsBoard() {
                     method: 'PATCH',
                     body: JSON.stringify({ order_status: nextStatus }),
                 });
-                window.toast.success(`Status diperbarui menjadi ${nextStatus}`);
+                await this.fetchOrders();
+                window.toast.success(`Status diperbarui: ${this.formatStatus(nextStatus)}`);
             } catch (err) {
                 window.toast.error(err.message);
             }
