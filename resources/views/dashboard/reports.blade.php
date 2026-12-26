@@ -4,11 +4,17 @@
 @section('page-title', 'Laporan Keuangan')
 
 @section('content')
-<div x-data="reportsPage()" x-init="loadData()" class="space-y-6">
+<div x-data="reportsPage()" x-init="init()" class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-coffee-950">Laporan Keuangan</h1>
-            <p class="text-sm text-stone-500">Analisis omzet penjualan, pengeluaran operasional, dan laba bersih.</p>
+            <div class="flex items-center gap-2.5">
+                <h1 class="text-2xl font-bold text-coffee-950">Laporan Keuangan</h1>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Live
+                </span>
+            </div>
+            <p class="text-sm text-stone-500">Analisis omzet penjualan, cashflow kasir, pengeluaran operasional, dan laba bersih secara realtime.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <input type="date" x-model="startDate" @change="loadData()" class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs">
@@ -323,6 +329,22 @@ function reportsPage() {
                 day: '2-digit', month: '2-digit', year: 'numeric',
                 hour: '2-digit', minute: '2-digit',
             });
+        },
+
+        async init() {
+            await this.loadData();
+
+            if (window.Echo) {
+                window.Echo.channel('orders')
+                    .listen('.OrderCreated', () => this.loadData())
+                    .listen('.OrderUpdated', () => this.loadData());
+            }
+
+            setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    this.loadData();
+                }
+            }, 5000);
         },
 
         async loadData() {
