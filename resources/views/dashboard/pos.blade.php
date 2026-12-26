@@ -7,7 +7,7 @@
 @php
     $isOwner = auth()->user()->role === 'owner';
 @endphp
-<div x-data="posTerminal({ isOwner: {{ $isOwner ? 'true' : 'false' }} })" x-init="init()" class="flex flex-col gap-4 h-[calc(100vh-8rem)]">
+<div x-data="posTerminal({ isOwner: {{ $isOwner ? 'true' : 'false' }} })" x-init="init()" class="flex flex-col gap-4 lg:h-[calc(100vh-8rem)]">
 
     <!-- Waiter Call Alert Bar -->
     <div x-show="callingTables.length > 0" x-cloak
@@ -67,9 +67,27 @@
         </div>
     </div>
 
-    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-0 no-print">
+    <!-- Mobile Tab Switcher (Menu vs Keranjang) -->
+    <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-stone-200 shadow-sm lg:hidden flex-shrink-0 no-print">
+        <button type="button" @click="mobileTab = 'menu'"
+                :class="mobileTab === 'menu' ? 'bg-coffee-700 text-white shadow-sm' : 'text-stone-600'"
+                class="py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer">
+            Pilih Menu
+        </button>
+        <button type="button" @click="mobileTab = 'cart'"
+                :class="mobileTab === 'cart' ? 'bg-coffee-700 text-white shadow-sm' : 'text-stone-600'"
+                class="py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5">
+            <span>Keranjang &amp; Bayar</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                  :class="mobileTab === 'cart' ? 'bg-white/20 text-white' : 'bg-coffee-100 text-coffee-800'"
+                  x-text="cartCount"></span>
+        </button>
+    </div>
+
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:min-h-0 no-print">
         <!-- Left: Product Catalog -->
-        <div class="lg:col-span-8 flex flex-col gap-4 min-h-0">
+        <div :class="mobileTab === 'menu' ? 'flex' : 'hidden lg:flex'"
+             class="lg:col-span-8 flex-col gap-4 lg:min-h-0 pb-24 lg:pb-0">
             <!-- Search Bar -->
             <div class="flex-shrink-0">
                 <input type="text" x-model="searchQuery" placeholder="Cari menu..."
@@ -90,10 +108,10 @@
             </div>
 
             <!-- Product Grid -->
-            <div class="flex-1 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
+            <div class="lg:flex-1 lg:overflow-y-auto lg:pr-1 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
                 <template x-for="product in filteredProducts" :key="product.id">
-                    <button @click="addToCart(product)" :disabled="product.stock <= 0"
-                            class="bg-white rounded-2xl border border-stone-200/80 p-3 text-left hover:border-coffee-500 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    <button type="button" @click="addToCart(product)" :disabled="product.stock <= 0"
+                            class="min-w-0 bg-white rounded-2xl border border-stone-200/80 p-3 text-left hover:border-coffee-500 hover:shadow-md transition-all flex flex-col justify-between cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                         <div>
                             <div class="aspect-square rounded-xl bg-stone-100 overflow-hidden mb-2.5 relative">
                                 <img :src="product.image_url || 'https://images.unsplash.com/photo-1510707577719-07f13625edd0?w=400&auto=format&fit=crop&q=60'"
@@ -110,14 +128,15 @@
         </div>
 
         <!-- Right: Cart & Checkout -->
-        <div class="lg:col-span-4 bg-white rounded-2xl border border-stone-200 shadow-sm flex flex-col min-h-0 overflow-hidden">
+        <div :class="mobileTab === 'cart' ? 'flex' : 'hidden lg:flex'"
+             class="lg:col-span-4 bg-white rounded-2xl border border-stone-200 shadow-sm flex-col lg:min-h-0 lg:overflow-hidden mb-6 lg:mb-0">
             <div class="p-4 border-b border-stone-100 flex items-center justify-between">
                 <h3 class="font-bold text-coffee-950 text-sm">Keranjang Kasir (<span x-text="cart.length"></span>)</h3>
-                <button @click="openReprintModal()" class="text-xs font-bold text-coffee-700 hover:underline cursor-pointer">Riwayat &amp; Cetak Ulang</button>
+                <button type="button" @click="openReprintModal()" class="text-xs font-bold text-coffee-700 hover:underline cursor-pointer">Riwayat &amp; Cetak Ulang</button>
             </div>
 
             <!-- Cart Items -->
-            <div class="flex-1 overflow-y-auto p-4 space-y-3">
+            <div class="lg:flex-1 lg:overflow-y-auto p-4 space-y-3">
                 <template x-for="item in cart" :key="item.product.id">
                     <div class="p-3 rounded-xl bg-stone-50 border border-stone-100 space-y-2">
                         <div class="flex items-start justify-between gap-2">
@@ -161,8 +180,8 @@
                         <option value="transfer">Transfer Bank</option>
                     </select>
                     <div class="flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-3 py-2">
-                        <span class="text-[11px] text-stone-400 font-semibold">Diskon %</span>
-                        <input type="number" min="0" max="100" x-model.number="discountPercent" class="w-full text-xs font-bold focus:outline-none">
+                        <span class="text-[11px] text-stone-400 font-semibold whitespace-nowrap">Diskon %</span>
+                        <input type="number" min="0" max="100" x-model.number="discountPercent" class="w-full min-w-0 text-xs font-bold focus:outline-none">
                     </div>
                 </div>
 
@@ -219,9 +238,22 @@
         </div>
     </div>
 
+    <!-- Mobile Sticky Cart Summary Bar -->
+    <div x-show="mobileTab === 'menu' && cart.length > 0" x-cloak
+         class="fixed bottom-4 inset-x-4 z-30 lg:hidden no-print">
+        <button type="button" @click="mobileTab = 'cart'"
+                class="w-full py-3.5 px-5 bg-coffee-800 hover:bg-coffee-900 text-white rounded-2xl shadow-xl flex items-center justify-between text-xs font-bold cursor-pointer">
+            <span>Keranjang (<span x-text="cartCount"></span> item)</span>
+            <span class="flex items-center gap-2">
+                <span x-text="window.formatRupiah(total)"></span>
+                <span>&rarr; Bayar</span>
+            </span>
+        </button>
+    </div>
+
     <!-- Opening Cash Modal (Mandatory on Cashier Login) -->
     <div x-show="isOpenShiftModal" x-cloak class="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
             <div>
                 <h3 class="text-lg font-bold text-coffee-950">Buka Shift Kasir</h3>
                 <p class="text-xs text-stone-500 mt-1">Masukkan jumlah nominal uang tunai awal yang ada di dalam mesin kasir untuk tracking cashflow.</p>
@@ -257,7 +289,7 @@
 
     <!-- Close Shift Modal -->
     <div x-show="isCloseShiftModal" x-cloak class="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
             <div class="flex items-center justify-between">
                 <h3 class="text-lg font-bold text-coffee-950">Tutup Shift Kasir</h3>
                 <button @click="isCloseShiftModal = false" class="text-stone-400 hover:text-stone-700 font-bold cursor-pointer">&times;</button>
@@ -293,7 +325,7 @@
 
     <!-- Checkout Success Modal -->
     <div x-show="checkoutSuccessOrder" x-cloak class="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
             <div class="text-center">
                 <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 font-bold text-xl">&#10003;</div>
                 <h3 class="text-lg font-bold text-coffee-950" x-text="isReprint ? 'Preview Cetak Struk Ulang' : 'Transaksi Berhasil!'"></h3>
@@ -479,6 +511,11 @@ function posTerminal(config = {}) {
         reprintDate: '',
         reprintResults: [],
         interruptedOrder: null,
+        mobileTab: 'menu',
+
+        get cartCount() {
+            return this.cart.reduce((s, i) => s + i.qty, 0);
+        },
 
         get callingTables() {
             return this.tables.filter(t => t.calling_waiter);
@@ -878,6 +915,7 @@ function posTerminal(config = {}) {
                 this.customerName = '';
                 this.discountPercent = 0;
                 this.cashReceived = '';
+                this.mobileTab = 'menu';
 
                 // Refresh shift cashflow summary
                 await this.loadCurrentShift();
