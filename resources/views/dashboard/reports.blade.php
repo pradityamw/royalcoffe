@@ -450,81 +450,150 @@ function reportsPage() {
             return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
         },
 
-        exportExcel() {
-            if (!window.XLSX) return;
-            const wb = window.XLSX.utils.book_new();
-            const wsOrders = window.XLSX.utils.json_to_sheet(this.orders.map(o => ({
-                Invoice: o.invoice_number,
-                Pelanggan: o.customer_name || '-',
-                Tipe: o.table ? o.table.table_number : (o.order_type === 'dine_in' ? 'Dine In' : 'Take Away'),
-                Metode: (o.payment_method || '').toUpperCase(),
-                Subtotal: this.formatExcelNumber(o.subtotal),
-                'Tax_10%': this.formatExcelNumber(o.tax),
-                'Service_5%': this.formatExcelNumber(o.service ?? (Number(o.subtotal || 0) * 0.05)),
-                Total: this.formatExcelNumber(o.total),
-                Tunai_Dibayar: o.payment_method === 'cash' && o.cash_received !== null ? this.formatExcelNumber(o.cash_received) : '-',
-                Kembalian: o.payment_method === 'cash' && o.cash_change !== null ? this.formatExcelNumber(o.cash_change) : '-',
-                Waktu: this.formatExcelDateTime(o.created_at),
-            })));
-            wsOrders['!cols'] = [
-                { wch: 18 }, { wch: 18 }, { wch: 12 }, { wch: 10 },
-                { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
-                { wch: 15 }, { wch: 13 }, { wch: 18 },
-            ];
-
-            const wsExp = window.XLSX.utils.json_to_sheet(this.expenses.map(e => ({
-                Tanggal: e.expense_date,
-                Keterangan: e.title,
-                Kategori: e.category,
-                Nominal: this.formatExcelNumber(e.amount),
-            })));
-            wsExp['!cols'] = [
-                { wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 15 },
-            ];
-
-            const wsShifts = window.XLSX.utils.json_to_sheet(this.shifts.map(s => ({
-                Waktu_Buka: this.formatExcelDateTime(s.opened_at),
-                Kasir: s.user_name,
-                Status: s.status === 'open' ? 'Aktif' : 'Ditutup',
-                Kas_Awal: this.formatExcelNumber(s.opening_cash),
-                Cash_Masuk: this.formatExcelNumber(s.cash_in),
-                QRIS: this.formatExcelNumber(s.qris_in),
-                Transfer: this.formatExcelNumber(s.transfer_in),
-                Estimasi_Kasir: this.formatExcelNumber(s.expected_cash),
-                Kas_Aktual_Tutup: s.closing_cash !== null ? this.formatExcelNumber(s.closing_cash) : '-',
-                Selisih: s.variance !== null ? this.formatExcelNumber(s.variance) : '-',
-            })));
-            wsShifts['!cols'] = [
-                { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 14 },
-                { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 },
-                { wch: 18 }, { wch: 14 },
-            ];
-
-            window.XLSX.utils.book_append_sheet(wb, wsOrders, 'Penjualan');
-            window.XLSX.utils.book_append_sheet(wb, wsExp, 'Pengeluaran');
-            window.XLSX.utils.book_append_sheet(wb, wsShifts, 'Cashflow_Shift');
-            window.XLSX.writeFile(wb, `Laporan-Te_NangCoffee-${this.startDate}.xlsx`);
+        chunkArray(arr, size = 100) {
+            const chunks = [];
+            for (let i = 0; i < arr.length; i += size) {
+                chunks.push(arr.slice(i, i + size));
+            }
+            return chunks.length > 0 ? chunks : [[]];
         },
 
-        exportPDF() {
+        async exportExcel() {
+            if (!window.XLSX) return;
+            const orderChunks = this.chunkArray(this.orders, 100);
+            const totalParts = orderChunks.length;
+
+            if (totalParts > 1) {
+                window.toast.info(`Memecah ${this.orders.length} data menjadi ${totalParts} file (maks. 100 data/file)...`);
+            }
+
+            for (let idx = 0; idx < totalParts; idx++) {
+                const chunk = orderChunks[idx];
+                const startRow = idx * 100 + 1;
+                const endRow = idx * 100 + chunk.length;
+                const wb = window.XLSX.utils.book_new();
+
+                const wsOrders = window.XLSX.utils.json_to_sheet(chunk.map(o => ({
+                    Invoice: o.invoice_number,
+                    Pelanggan: o.customer_name || '-',
+                    Tipe: o.table ? o.table.table_number : (o.order_type === 'dine_in' ? 'Dine In' : 'Take Away'),
+                    Metode: (o.payment_method || '').toUpperCase(),
+                    Subtotal: this.formatExcelNumber(o.subtotal),
+                    'Tax_10%': this.formatExcelNumber(o.tax),
+                    'Service_5%': this.formatExcelNumber(o.service ?? (Number(o.subtotal || 0) * 0.05)),
+                    Total: this.formatExcelNumber(o.total),
+                    Tunai_Dibayar: o.payment_method === 'cash' && o.cash_received !== null ? this.formatExcelNumber(o.cash_received) : '-',
+                    Kembalian: o.payment_method === 'cash' && o.cash_change !== null ? this.formatExcelNumber(o.cash_change) : '-',
+                    Waktu: this.formatExcelDateTime(o.created_at),
+                })));
+                wsOrders['!cols'] = [
+                    { wch: 18 }, { wch: 18 }, { wch: 12 }, { wch: 10 },
+                    { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
+                    { wch: 15 }, { wch: 13 }, { wch: 18 },
+                ];
+                window.XLSX.utils.book_append_sheet(wb, wsOrders, 'Penjualan');
+
+                // Include Pengeluaran & Cashflow_Shift on the first part (or only file)
+                if (idx === 0) {
+                    const wsExp = window.XLSX.utils.json_to_sheet(this.expenses.map(e => ({
+                        Tanggal: e.expense_date,
+                        Keterangan: e.title,
+                        Kategori: e.category,
+                        Nominal: this.formatExcelNumber(e.amount),
+                    })));
+                    wsExp['!cols'] = [
+                        { wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 15 },
+                    ];
+
+                    const wsShifts = window.XLSX.utils.json_to_sheet(this.shifts.map(s => ({
+                        Waktu_Buka: this.formatExcelDateTime(s.opened_at),
+                        Kasir: s.user_name,
+                        Status: s.status === 'open' ? 'Aktif' : 'Ditutup',
+                        Kas_Awal: this.formatExcelNumber(s.opening_cash),
+                        Cash_Masuk: this.formatExcelNumber(s.cash_in),
+                        QRIS: this.formatExcelNumber(s.qris_in),
+                        Transfer: this.formatExcelNumber(s.transfer_in),
+                        Estimasi_Kasir: this.formatExcelNumber(s.expected_cash),
+                        Kas_Aktual_Tutup: s.closing_cash !== null ? this.formatExcelNumber(s.closing_cash) : '-',
+                        Selisih: s.variance !== null ? this.formatExcelNumber(s.variance) : '-',
+                    })));
+                    wsShifts['!cols'] = [
+                        { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 14 },
+                        { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 },
+                        { wch: 18 }, { wch: 14 },
+                    ];
+
+                    window.XLSX.utils.book_append_sheet(wb, wsExp, 'Pengeluaran');
+                    window.XLSX.utils.book_append_sheet(wb, wsShifts, 'Cashflow_Shift');
+                }
+
+                const suffix = totalParts > 1 ? `-Part${idx + 1}_${startRow}-${endRow}` : '';
+                window.XLSX.writeFile(wb, `Laporan-Te_NangCoffee-${this.startDate}${suffix}.xlsx`);
+
+                if (idx < totalParts - 1) {
+                    await new Promise(r => setTimeout(r, 250));
+                }
+            }
+        },
+
+        async exportPDF() {
             if (!window.jsPDF) return;
-            const doc = new window.jsPDF();
-            doc.text(`Laporan Keuangan Te_NangCoffee (${this.startDate} s/d ${this.endDate})`, 14, 15);
-            window.autoTable(doc, {
-                startY: 22,
-                head: [['Keterangan', 'Nilai']],
-                body: [
-                    ['Total Pemasukan', window.formatRupiah(this.totalRevenue)],
-                    ['- Pemasukan Cash (Tunai)', window.formatRupiah(this.paymentBreakdown.cash?.total || 0)],
-                    ['- Pemasukan QRIS', window.formatRupiah(this.paymentBreakdown.qris?.total || 0)],
-                    ['- Pemasukan Transfer Bank', window.formatRupiah(this.paymentBreakdown.transfer?.total || 0)],
-                    ['Total Pengeluaran', window.formatRupiah(this.totalExpense)],
-                    ['Laba Bersih', window.formatRupiah(this.netProfit)],
-                    ['Saldo Awal Mesin Kasir', window.formatRupiah(this.cashflow.opening_cash || 0)],
-                    ['Estimasi Cash di Mesin Kasir', window.formatRupiah(this.cashflow.cash_in_drawer || 0)],
-                ]
-            });
-            doc.save(`Laporan-Te_NangCoffee-${this.startDate}.pdf`);
+            const orderChunks = this.chunkArray(this.orders, 100);
+            const totalParts = orderChunks.length;
+
+            if (totalParts > 1) {
+                window.toast.info(`Memecah ${this.orders.length} data PDF menjadi ${totalParts} file (maks. 100 data/file)...`);
+            }
+
+            for (let idx = 0; idx < totalParts; idx++) {
+                const chunk = orderChunks[idx];
+                const startRow = idx * 100 + 1;
+                const endRow = idx * 100 + chunk.length;
+                const doc = new window.jsPDF();
+
+                const partLabel = totalParts > 1 ? ` [Bagian ${idx + 1}/${totalParts}: ${startRow}-${endRow}]` : '';
+                doc.text(`Laporan Keuangan Te_NangCoffee (${this.startDate} s/d ${this.endDate})${partLabel}`, 14, 15);
+
+                let nextY = 22;
+                if (idx === 0) {
+                    window.autoTable(doc, {
+                        startY: nextY,
+                        head: [['Keterangan', 'Nilai']],
+                        body: [
+                            ['Total Pemasukan', window.formatRupiah(this.totalRevenue)],
+                            ['- Pemasukan Cash (Tunai)', window.formatRupiah(this.paymentBreakdown.cash?.total || 0)],
+                            ['- Pemasukan QRIS', window.formatRupiah(this.paymentBreakdown.qris?.total || 0)],
+                            ['- Pemasukan Transfer Bank', window.formatRupiah(this.paymentBreakdown.transfer?.total || 0)],
+                            ['Total Pengeluaran', window.formatRupiah(this.totalExpense)],
+                            ['Laba Bersih', window.formatRupiah(this.netProfit)],
+                            ['Saldo Awal Mesin Kasir', window.formatRupiah(this.cashflow.opening_cash || 0)],
+                            ['Estimasi Cash di Mesin Kasir', window.formatRupiah(this.cashflow.cash_in_drawer || 0)],
+                        ]
+                    });
+                    nextY = (doc.lastAutoTable?.finalY || 90) + 8;
+                }
+
+                if (chunk.length > 0) {
+                    window.autoTable(doc, {
+                        startY: nextY,
+                        head: [['Invoice', 'Pelanggan', 'Metode', 'Total', 'Waktu']],
+                        body: chunk.map(o => [
+                            o.invoice_number,
+                            o.customer_name || '-',
+                            (o.payment_method || '').toUpperCase(),
+                            window.formatRupiah(o.total),
+                            this.formatExcelDateTime(o.created_at),
+                        ]),
+                    });
+                }
+
+                const suffix = totalParts > 1 ? `-Part${idx + 1}_${startRow}-${endRow}` : '';
+                doc.save(`Laporan-Te_NangCoffee-${this.startDate}${suffix}.pdf`);
+
+                if (idx < totalParts - 1) {
+                    await new Promise(r => setTimeout(r, 250));
+                }
+            }
         }
     };
 }
