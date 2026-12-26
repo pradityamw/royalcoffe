@@ -322,7 +322,33 @@
             </div>
             <div class="flex gap-2">
                 <button @click="printReceipt()" class="flex-1 py-2.5 bg-coffee-700 text-white rounded-xl text-xs font-bold cursor-pointer">Cetak Struk</button>
+                <button x-show="checkoutSuccessOrder && checkoutSuccessOrder.order_status !== 'cancelled'"
+                        @click="rollbackOrder(checkoutSuccessOrder)"
+                        class="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold cursor-pointer">
+                    Rollback
+                </button>
                 <button @click="checkoutSuccessOrder = null; isReprint = false" class="flex-1 py-2.5 bg-stone-100 text-stone-700 rounded-xl text-xs font-bold cursor-pointer">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interrupted Transaction Recovery Modal (System Crash / Mid-Transaction Recovery) -->
+    <div x-show="interruptedOrder" x-cloak class="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 border-2 border-amber-300">
+            <div>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 uppercase">Pemulihan Transaksi Terputus</span>
+                <h3 class="text-lg font-bold text-coffee-950 mt-2">Sistem Terputus Saat Transaksi</h3>
+                <p class="text-xs text-stone-500 mt-1">
+                    Transaksi <strong x-text="interruptedOrder?.invoice_number"></strong> (<span x-text="window.formatRupiah(interruptedOrder?.total)"></span>) sempat tercatat sebelum sistem terputus. Pilih apakah transaksi ini dilanjutkan atau di-rollback (batal &amp; kembalikan stok).
+                </p>
+            </div>
+            <div class="flex gap-2">
+                <button @click="rollbackInterruptedOrder()" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer">
+                    Rollback Transaksi
+                </button>
+                <button @click="keepInterruptedOrder()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer">
+                    Tetap Simpan
+                </button>
             </div>
         </div>
     </div>
@@ -357,11 +383,15 @@
                             </div>
                             <p class="text-stone-600 mt-0.5" x-text="tx.customer_name + ' • ' + formatDateTime(tx.created_at)"></p>
                         </div>
-                        <div class="flex items-center gap-3 flex-shrink-0">
-                            <p class="font-bold text-stone-900" x-text="window.formatRupiah(tx.total)"></p>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <p class="font-bold text-stone-900 mr-1" x-text="window.formatRupiah(tx.total)"></p>
                             <button @click="triggerReprint(tx)"
                                     class="px-3 py-1.5 bg-coffee-700 hover:bg-coffee-800 text-white rounded-lg text-[11px] font-bold cursor-pointer">
                                 Cetak Ulang
+                            </button>
+                            <button x-show="tx.order_status !== 'cancelled'" @click="rollbackOrder(tx)"
+                                    class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer">
+                                Rollback
                             </button>
                         </div>
                     </div>
@@ -448,6 +478,7 @@ function posTerminal(config = {}) {
         reprintSearch: '',
         reprintDate: '',
         reprintResults: [],
+        interruptedOrder: null,
 
         get callingTables() {
             return this.tables.filter(t => t.calling_waiter);
@@ -522,7 +553,7 @@ function posTerminal(config = {}) {
         },
 
         async init() {
-            await Promise.all([this.loadData(), this.loadCurrentShift()]);
+            await Promise.all([this.loadData(), this.loadCurrentShift(), this.checkInterruptedTransaction()]);
 
             if (window.Echo) {
                 window.Echo.channel('tables')
@@ -717,6 +748,76 @@ function posTerminal(config = {}) {
             }
         },
 
+        async checkInterruptedTransaction() {
+            const raw = localStorage.getItem('pos_inflight_tx');
+            if (!raw) return;
+            try {
+                const pending = JSON.parse(raw);
+                if (!pending?.idempotency_key) {
+                    localStorage.removeItem('pos_inflight_tx');
+                    return;
+                }
+                const res = await fetch(`/api/orders/by-idempotency/${encodeURIComponent(pending.idempotency_key)}`, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.found && data.order && data.order.order_status !== 'cancelled') {
+                        this.interruptedOrder = data.order;
+                        return;
+                    }
+                }
+                localStorage.removeItem('pos_inflight_tx');
+                window.toast.info('Transaksi yang terputus sebelumnya tidak masuk ke sistem (otomatis di-rollback).');
+            } catch (e) {
+                localStorage.removeItem('pos_inflight_tx');
+            }
+        },
+
+        async rollbackInterruptedOrder() {
+            if (!this.interruptedOrder) return;
+            await this.rollbackOrder(this.interruptedOrder, true);
+            localStorage.removeItem('pos_inflight_tx');
+            this.interruptedOrder = null;
+        },
+
+        keepInterruptedOrder() {
+            localStorage.removeItem('pos_inflight_tx');
+            this.checkoutSuccessOrder = this.interruptedOrder;
+            this.interruptedOrder = null;
+            window.toast.success('Transaksi tetap disimpan');
+        },
+
+        async rollbackOrder(order, skipConfirm = false) {
+            if (!order) return;
+            if (!skipConfirm && !confirm(`Rollback transaksi ${order.invoice_number}? Stok produk akan dikembalikan dan transaksi dihapus dari cashflow.`)) {
+                return;
+            }
+            try {
+                const rolledBack = await window.apiFetch(`/api/orders/${order.id}/rollback`, {
+                    method: 'POST',
+                    body: JSON.stringify({ reason: 'Rollback oleh kasir/owner' }),
+                });
+
+                // Restore local product stocks
+                (rolledBack.order_items || order.order_items || []).forEach(item => {
+                    const p = this.products.find(x => x.id === item.product_id);
+                    if (p) p.stock += Number(item.qty);
+                });
+
+                this.sessionTransactions = this.sessionTransactions.filter(t => t.id !== order.id);
+                this.reprintResults = this.reprintResults.filter(t => t.id !== order.id);
+                if (this.checkoutSuccessOrder && this.checkoutSuccessOrder.id === order.id) {
+                    this.checkoutSuccessOrder = null;
+                }
+
+                await this.loadCurrentShift();
+                window.toast.success(`Transaksi ${order.invoice_number} berhasil di-rollback & stok dikembalikan!`);
+            } catch (err) {
+                window.toast.error(err.message);
+            }
+        },
+
         async handleCheckout() {
             if (this.cart.length === 0) return;
             if (!this.customerName.trim()) {
@@ -730,10 +831,16 @@ function posTerminal(config = {}) {
                 }
             }
 
+            const idempotencyKey = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random());
+            localStorage.setItem('pos_inflight_tx', JSON.stringify({
+                idempotency_key: idempotencyKey,
+                started_at: Date.now(),
+            }));
+
             this.submitting = true;
             try {
                 const payload = {
-                    idempotency_key: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()),
+                    idempotency_key: idempotencyKey,
                     order_type: this.orderType,
                     customer_name: this.customerName.trim(),
                     payment_method: this.paymentMethod,
@@ -754,6 +861,8 @@ function posTerminal(config = {}) {
                     method: 'POST',
                     body: JSON.stringify(payload),
                 });
+
+                localStorage.removeItem('pos_inflight_tx');
 
                 // Update local stocks
                 this.cart.forEach(c => {

@@ -128,21 +128,26 @@ class CashierShiftController extends Controller
 
     private function formatShiftWithSummary(CashierShift $shift): array
     {
-        $orders = Order::where('cashier_shift_id', $shift->id)
-            ->where('payment_status', 'paid')
-            ->where('order_status', '!=', 'cancelled')
-            ->get();
+        $allShiftOrders = Order::where('cashier_shift_id', $shift->id)->get();
+        $orders = $allShiftOrders->where('payment_status', 'paid')->where('order_status', '!=', 'cancelled');
+        $rolledBackOrders = $allShiftOrders->where('order_status', 'cancelled');
 
-        $cashSales = (float) $orders->where('payment_method', 'cash')->sum('total');
+        $cashOrders = $orders->where('payment_method', 'cash');
+        $cashSales = (float) $cashOrders->sum('total');
+        $cashReceivedTotal = (float) $cashOrders->sum(fn ($o) => $o->cash_received ?? $o->total);
+        $cashChangeTotal = (float) $cashOrders->sum(fn ($o) => $o->cash_change ?? 0);
         $nonCashSales = (float) $orders->where('payment_method', '!=', 'cash')->sum('total');
         $totalSales = $cashSales + $nonCashSales;
         $expectedCash = (float) $shift->opening_cash + $cashSales;
 
         return array_merge($shift->toArray(), [
             'cash_sales' => $cashSales,
+            'cash_received_total' => $cashReceivedTotal,
+            'cash_change_total' => $cashChangeTotal,
             'non_cash_sales' => $nonCashSales,
             'total_sales' => $totalSales,
             'expected_cash' => $expectedCash,
+            'rolled_back_total' => (float) $rolledBackOrders->sum('total'),
             'total_orders' => $orders->count(),
         ]);
     }

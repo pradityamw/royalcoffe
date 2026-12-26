@@ -55,6 +55,86 @@
         </div>
     </div>
 
+    <!-- Cashflow Kasir Hari Ini (Live) -->
+    <div class="bg-white p-6 rounded-2xl border border-stone-200/70 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h3 class="font-bold text-coffee-950 text-base">Cashflow Kasir Hari Ini (Live)</h3>
+                <p class="text-xs text-stone-400">Pantauan uang masuk, uang keluar, kembalian, dan saldo cash di mesin kasir secara realtime.</p>
+            </div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                Auto-Update Aktif
+            </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-100">
+                <p class="text-[11px] font-semibold text-stone-400 uppercase">Saldo Awal Kasir</p>
+                <p class="text-lg font-bold text-stone-900 mt-1" x-text="window.formatRupiah(cashflow.opening_cash || 0)"></p>
+            </div>
+            <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                <p class="text-[11px] font-semibold text-emerald-700 uppercase">Cash Masuk (Net)</p>
+                <p class="text-lg font-bold text-emerald-800 mt-1" x-text="window.formatRupiah(cashflow.cash_in || 0)"></p>
+                <p class="text-[10px] text-emerald-700/80 mt-0.5">
+                    Terima: <span x-text="window.formatRupiah(cashflow.cash_received_total || 0)"></span> •
+                    Kembali: <span x-text="window.formatRupiah(cashflow.cash_change_total || 0)"></span>
+                </p>
+            </div>
+            <div class="p-4 rounded-xl bg-sky-50/70 border border-sky-100">
+                <p class="text-[11px] font-semibold text-sky-700 uppercase">Non-Cash (QRIS/TF)</p>
+                <p class="text-lg font-bold text-sky-800 mt-1" x-text="window.formatRupiah(cashflow.non_cash_in || 0)"></p>
+            </div>
+            <div class="p-4 rounded-xl bg-rose-50/70 border border-rose-100">
+                <p class="text-[11px] font-semibold text-rose-700 uppercase">Keluar / Rollback</p>
+                <p class="text-lg font-bold text-rose-800 mt-1" x-text="window.formatRupiah((cashflow.expenses_today || 0) + (cashflow.rolled_back_total || 0))"></p>
+                <p class="text-[10px] text-rose-700/80 mt-0.5">
+                    Biaya: <span x-text="window.formatRupiah(cashflow.expenses_today || 0)"></span> •
+                    Rollback: <span x-text="cashflow.rolled_back_count || 0"></span>x
+                </p>
+            </div>
+            <div class="p-4 rounded-xl bg-coffee-50 border border-coffee-200">
+                <p class="text-[11px] font-semibold text-coffee-800 uppercase">Uang Cash di Kasir</p>
+                <p class="text-lg font-bold text-coffee-950 mt-1" x-text="window.formatRupiah(cashflow.cash_in_drawer || 0)"></p>
+                <p class="text-[10px] text-coffee-700 mt-0.5">
+                    Net setelah biaya: <strong x-text="window.formatRupiah(cashflow.net_cashflow || 0)"></strong>
+                </p>
+            </div>
+        </div>
+
+        <!-- Active/Today Cashier Shifts -->
+        <div x-show="shiftsToday.length > 0" class="overflow-x-auto pt-2">
+            <table class="w-full text-left text-xs">
+                <thead>
+                    <tr class="border-b border-stone-100 text-stone-400 uppercase">
+                        <th class="pb-2 font-semibold">Kasir</th>
+                        <th class="pb-2 font-semibold">Status</th>
+                        <th class="pb-2 font-semibold">Kas Awal</th>
+                        <th class="pb-2 font-semibold">Cash Masuk</th>
+                        <th class="pb-2 font-semibold">Non-Cash</th>
+                        <th class="pb-2 font-semibold">Estimasi Uang di Mesin</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                    <template x-for="s in shiftsToday" :key="s.id">
+                        <tr>
+                            <td class="py-2.5 font-bold text-stone-900" x-text="s.user_name"></td>
+                            <td class="py-2.5">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                      :class="s.status === 'open' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-600'"
+                                      x-text="s.status === 'open' ? 'Aktif' : 'Ditutup'"></span>
+                            </td>
+                            <td class="py-2.5" x-text="window.formatRupiah(s.opening_cash)"></td>
+                            <td class="py-2.5 text-emerald-700 font-semibold" x-text="window.formatRupiah(s.cash_in)"></td>
+                            <td class="py-2.5 text-sky-700 font-semibold" x-text="window.formatRupiah(s.non_cash_in)"></td>
+                            <td class="py-2.5 font-bold text-coffee-950" x-text="window.formatRupiah(s.expected_cash)"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Chart + Top Selling -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-stone-200/70 shadow-sm">
@@ -182,6 +262,8 @@ function ownerDashboard() {
         tables: [],
         products: [],
         categories: [],
+        shiftsToday: [],
+        cashflow: {},
         activeTopTab: 'drinks',
         isDemoData: false,
         chartInstance: null,
@@ -193,11 +275,11 @@ function ownerDashboard() {
             const startOfMonth = firstDay.toISOString().split('T')[0];
 
             const salesToday = this.orders
-                .filter(o => (o.created_at || '').startsWith(today) && o.payment_status === 'paid')
+                .filter(o => (o.created_at || '').startsWith(today) && o.payment_status === 'paid' && o.order_status !== 'cancelled')
                 .reduce((s, o) => s + Number(o.total), 0);
 
             const salesThisMonth = this.orders
-                .filter(o => (o.created_at || '') >= startOfMonth && o.payment_status === 'paid')
+                .filter(o => (o.created_at || '') >= startOfMonth && o.payment_status === 'paid' && o.order_status !== 'cancelled')
                 .reduce((s, o) => s + Number(o.total), 0);
 
             return {
@@ -258,6 +340,7 @@ function ownerDashboard() {
 
         async init() {
             await this.loadData();
+            setInterval(() => this.loadData(), 10000);
 
             if (window.Echo) {
                 window.Echo.channel('orders')
@@ -275,6 +358,8 @@ function ownerDashboard() {
                 this.tables = res.tables || [];
                 this.products = res.products || [];
                 this.categories = res.categories || [];
+                this.shiftsToday = res.shifts_today || [];
+                this.cashflow = res.cashflow_today || {};
 
                 if (!res.orders || res.orders.length === 0) {
                     this.isDemoData = true;
@@ -304,7 +389,7 @@ function ownerDashboard() {
             if (!this.isDemoData) {
                 const groups = {};
                 this.orders.forEach(o => {
-                    if (o.payment_status !== 'paid') return;
+                    if (o.payment_status !== 'paid' || o.order_status === 'cancelled') return;
                     const dayName = weekdayNames[new Date(o.created_at).getDay()];
                     groups[dayName] = (groups[dayName] || 0) + Number(o.total);
                 });

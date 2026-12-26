@@ -230,4 +230,53 @@ class PosBusinessLogicTest extends TestCase
         ])->assertStatus(200);
         $this->assertEquals('closed', $closeRes->json('shift.status'));
     }
+
+    public function test_order_rollback_restores_stock_reverses_cashflow_and_updates_owner_dashboard(): void
+    {
+        $this->actingAs($this->cashier1)->postJson('/api/shifts/open', [
+            'opening_cash' => 300000,
+        ])->assertStatus(201);
+
+        $idemKey = 'rollback-idem-001';
+        $orderRes = $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'idempotency_key' => $idemKey,
+            'customer_name' => 'Dewi',
+            'order_type' => 'dine_in',
+            'payment_method' => 'cash',
+            'cash_received' => 50000,
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(201);
+
+        $orderId = $orderRes->json('id');
+        $this->assertEquals(19, $this->product->fresh()->stock);
+
+        // Idempotency lookup finds the order
+        $this->actingAs($this->cashier1)->getJson("/api/orders/by-idempotency/{$idemKey}")
+            ->assertStatus(200)
+            ->assertJsonPath('found', true)
+            ->assertJsonPath('order.id', $orderId);
+
+        // Owner dashboard shows live cashflow before rollback (300000 + 28750 = 328750)
+        $dashBefore = $this->actingAs($this->owner)->getJson('/api/dashboard')->assertStatus(200);
+        $this->assertEquals(300000.0, (float) $dashBefore->json('cashflow_today.opening_cash'));
+        $this->assertEquals(28750.0, (float) $dashBefore->json('cashflow_today.cash_in'));
+        $this->assertEquals(328750.0, (float) $dashBefore->json('cashflow_today.cash_in_drawer'));
+
+        // Rollback transaction
+        $this->actingAs($this->cashier1)->postJson("/api/orders/{$orderId}/rollback", [
+            'reason' => 'Sistem terputus di tengah transaksi',
+        ])->assertStatus(200)
+          ->assertJsonPath('order_status', 'cancelled')
+          ->assertJsonPath('payment_status', 'refunded');
+
+        // Stock restored and double-rollback rejected
+        $this->assertEquals(20, $this->product->fresh()->stock);
+        $this->actingAs($this->cashier1)->postJson("/api/orders/{$orderId}/rollback")->assertStatus(422);
+
+        // Owner dashboard cashflow immediately reversed back to 300,000
+        $dashAfter = $this->actingAs($this->owner)->getJson('/api/dashboard')->assertStatus(200);
+        $this->assertEquals(0.0, (float) $dashAfter->json('cashflow_today.cash_in'));
+        $this->assertEquals(300000.0, (float) $dashAfter->json('cashflow_today.cash_in_drawer'));
+        $this->assertEquals(1, $dashAfter->json('cashflow_today.rolled_back_count'));
+    }
 }

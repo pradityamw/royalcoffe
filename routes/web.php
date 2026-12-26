@@ -54,7 +54,9 @@ Route::middleware(['auth', 'throttle:api'])->prefix('api')->group(function () {
 
     // Orders
     Route::get('/orders', [OrderController::class, 'index']);
+    Route::get('/orders/by-idempotency/{key}', [OrderController::class, 'findByIdempotency'])->middleware('role:owner,cashier');
     Route::post('/orders', [OrderController::class, 'store'])->middleware('role:owner,cashier');
+    Route::post('/orders/{order}/rollback', [OrderController::class, 'rollback'])->middleware('role:owner,cashier');
     Route::patch('/orders/{order}', [OrderController::class, 'updateStatus']);
 
     // Cashier Shifts (Cashflow Tracking)

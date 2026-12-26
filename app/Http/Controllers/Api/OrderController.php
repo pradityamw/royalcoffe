@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CafeTable;
 use App\Models\CashierShift;
 use App\Models\Category;
+use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -88,12 +89,144 @@ class OrderController extends Controller
     {
         Gate::authorize('view-owner-dashboard');
 
+        $today = now()->toDateString();
+
+        $todayShifts = CashierShift::with('user:id,fullname,email')
+            ->where(function ($q) use ($today) {
+                $q->whereDate('opened_at', $today)
+                    ->orWhere('status', 'open');
+            })
+            ->orderBy('opened_at', 'desc')
+            ->get();
+
+        $todayOrders = Order::whereDate('created_at', $today)->get();
+        $paidTodayOrders = $todayOrders->where('payment_status', 'paid')->where('order_status', '!=', 'cancelled');
+        $cashTodayOrders = $paidTodayOrders->where('payment_method', 'cash');
+        $rolledBackTodayOrders = $todayOrders->where('order_status', 'cancelled');
+
+        $openingCashToday = (float) $todayShifts->sum('opening_cash');
+        $cashInToday = (float) $cashTodayOrders->sum('total');
+        $cashReceivedTotal = (float) $cashTodayOrders->sum(fn ($o) => $o->cash_received ?? $o->total);
+        $cashChangeTotal = (float) $cashTodayOrders->sum(fn ($o) => $o->cash_change ?? 0);
+        $nonCashInToday = (float) $paidTodayOrders->where('payment_method', '!=', 'cash')->sum('total');
+        $expensesToday = (float) Expense::whereDate('expense_date', $today)->sum('amount');
+
+        $shiftsFormatted = $todayShifts->map(function (CashierShift $shift) {
+            $shiftOrders = Order::where('cashier_shift_id', $shift->id)
+                ->where('payment_status', 'paid')
+                ->where('order_status', '!=', 'cancelled')
+                ->get();
+            $cashIn = (float) $shiftOrders->where('payment_method', 'cash')->sum('total');
+            $nonCashIn = (float) $shiftOrders->where('payment_method', '!=', 'cash')->sum('total');
+
+            return [
+                'id' => $shift->id,
+                'user_name' => $shift->user?->fullname ?? 'Kasir',
+                'status' => $shift->status,
+                'opened_at' => $shift->opened_at,
+                'closed_at' => $shift->closed_at,
+                'opening_cash' => (float) $shift->opening_cash,
+                'closing_cash' => $shift->closing_cash !== null ? (float) $shift->closing_cash : null,
+                'cash_in' => $cashIn,
+                'non_cash_in' => $nonCashIn,
+                'expected_cash' => (float) $shift->opening_cash + $cashIn,
+                'total_orders' => $shiftOrders->count(),
+            ];
+        })->values();
+
         return response()->json([
             'orders' => Order::with(['table', 'orderItems.product'])->orderBy('created_at', 'desc')->get(),
             'tables' => CafeTable::all()->sortBy('table_number', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'products' => Product::orderBy('name')->get(),
             'categories' => Category::orderBy('name')->get(),
+            'shifts_today' => $shiftsFormatted,
+            'cashflow_today' => [
+                'date' => $today,
+                'opening_cash' => $openingCashToday,
+                'cash_in' => $cashInToday,
+                'cash_received_total' => $cashReceivedTotal,
+                'cash_change_total' => $cashChangeTotal,
+                'non_cash_in' => $nonCashInToday,
+                'expenses_today' => $expensesToday,
+                'rolled_back_count' => $rolledBackTodayOrders->count(),
+                'rolled_back_total' => (float) $rolledBackTodayOrders->sum('total'),
+                'cash_in_drawer' => $openingCashToday + $cashInToday,
+                'net_cashflow' => $openingCashToday + $cashInToday - $expensesToday,
+            ],
         ]);
+    }
+
+    public function findByIdempotency(Request $request, string $key): JsonResponse
+    {
+        $user = $request->user();
+        $query = Order::with(['table', 'orderItems.product', 'cashier:id,fullname'])
+            ->where('idempotency_key', $key);
+
+        if ($user->role === 'cashier') {
+            $query->where('cashier_id', $user->id);
+        }
+
+        $order = $query->first();
+        if (! $order) {
+            return response()->json(['found' => false, 'order' => null], 404);
+        }
+
+        return response()->json(['found' => true, 'order' => $order]);
+    }
+
+    public function rollback(Request $request, Order $order): JsonResponse
+    {
+        $user = $request->user();
+        if (! in_array($user->role, ['owner', 'cashier'], true)) {
+            return response()->json(['error' => 'Forbidden'], 403);
+        }
+
+        if ($user->role === 'cashier' && $order->cashier_id && $order->cashier_id !== $user->id) {
+            return response()->json(['error' => 'Kasir hanya dapat melakukan rollback transaksi miliknya sendiri.'], 403);
+        }
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $rolledBackOrder = DB::transaction(function () use ($order) {
+            $lockedOrder = Order::with('orderItems')->lockForUpdate()->findOrFail($order->id);
+
+            if ($lockedOrder->order_status === 'cancelled' || $lockedOrder->payment_status === 'refunded') {
+                abort(422, 'Transaksi sudah di-rollback atau dibatalkan sebelumnya.');
+            }
+
+            foreach ($lockedOrder->orderItems as $item) {
+                if ($item->product_id) {
+                    $product = Product::lockForUpdate()->find($item->product_id);
+                    $product?->increment('stock', $item->qty);
+                }
+            }
+
+            $lockedOrder->update([
+                'order_status' => 'cancelled',
+                'payment_status' => 'refunded',
+            ]);
+
+            $lockedOrder->load(['table', 'orderItems.product', 'cashier:id,fullname']);
+
+            return $lockedOrder;
+        });
+
+        Log::channel('audit')->warning('order.rolled_back', [
+            'order_id' => $rolledBackOrder->id,
+            'invoice' => $rolledBackOrder->invoice_number,
+            'total' => $rolledBackOrder->total,
+            'payment_method' => $rolledBackOrder->payment_method,
+            'reason' => $validated['reason'] ?? 'System interruption / cashier rollback',
+            'actor_id' => $user->id,
+            'actor_role' => $user->role,
+            'ip' => $request->ip(),
+        ]);
+
+        broadcast(new OrderUpdated($rolledBackOrder));
+
+        return response()->json($rolledBackOrder);
     }
 
     /**
@@ -298,6 +431,14 @@ class OrderController extends Controller
             }
 
             return response()->json($order, 201);
+        } catch (\Throwable $e) {
+            Log::channel('audit')->error('order.transaction_rolled_back', [
+                'idempotency_key' => $idempotencyKey,
+                'actor_id' => $request->user()?->id,
+                'error' => $e->getMessage(),
+                'ip' => $request->ip(),
+            ]);
+            throw $e;
         } finally {
             $lock?->release();
         }
@@ -358,6 +499,9 @@ class OrderController extends Controller
                             $product = Product::lockForUpdate()->find($item->product_id);
                             $product?->increment('stock', $item->qty);
                         }
+                    }
+                    if ($lockedOrder->payment_status === 'paid') {
+                        $validated['payment_status'] = 'refunded';
                     }
                 }
             }

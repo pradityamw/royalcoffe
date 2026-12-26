@@ -21,6 +21,7 @@ class ReportController extends Controller
         $endDate = $validated['end_date'] ?? now()->toDateString();
 
         $orders = Order::where('payment_status', 'paid')
+            ->where('order_status', '!=', 'cancelled')
             ->whereDate('created_at', '>=', $startDate)
             ->whereDate('created_at', '<=', $endDate)
             ->orderBy('created_at', 'desc')
