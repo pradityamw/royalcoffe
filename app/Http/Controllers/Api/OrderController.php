@@ -342,8 +342,10 @@ class OrderController extends Controller
                 }
 
                 $discountAmount = $subtotal * ($discountPercent / 100);
-                $tax = ($subtotal - $discountAmount) * 0.15;
-                $total = ($subtotal - $discountAmount) + $tax;
+                $taxableBase = $subtotal - $discountAmount;
+                $tax = $taxableBase * 0.10;
+                $service = $taxableBase * 0.05;
+                $total = $taxableBase + $tax + $service;
 
                 $paymentMethod = $validated['payment_method'] ?? 'cash';
                 $cashReceived = null;
@@ -377,6 +379,7 @@ class OrderController extends Controller
                     'customer_name' => trim($validated['customer_name'] ?? '') ?: ($isPos ? 'Pelanggan Kasir' : 'Pelanggan QR'),
                     'subtotal' => $subtotal,
                     'tax' => $tax,
+                    'service' => $service,
                     'total' => $total,
                     'payment_method' => $paymentMethod,
                     'cash_received' => $cashReceived,

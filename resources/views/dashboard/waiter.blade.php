@@ -63,7 +63,7 @@
 
                     <div class="p-4 border-t border-stone-100 bg-stone-50/40 space-y-3">
                         <div class="flex justify-between items-center">
-                            <span class="text-xs text-stone-500 font-medium">Total Tagihan (incl. Pajak 15%)</span>
+                            <span class="text-xs text-stone-500 font-medium">Total Tagihan (incl. Pajak 10% + Service 5%)</span>
                             <span class="text-base font-bold text-coffee-900" x-text="window.formatRupiah(order.total)"></span>
                         </div>
                         <div class="flex gap-2">

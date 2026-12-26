@@ -131,11 +131,12 @@ class SecurityAuditTest extends TestCase
         $response->assertStatus(201);
         $data = $response->json();
 
-        // Must be forced unpaid, uncontinued, 0% discount, server-calculated 60,000 + 9,000 (15%) tax = 69,000
+        // Must be forced unpaid, uncontinued, 0% discount, server-calculated 60,000 + 6,000 (10% tax) + 3,000 (5% service) = 69,000
         $this->assertEquals('unpaid', $data['payment_status']);
         $this->assertFalse($data['is_continued']);
         $this->assertEquals(60000.0, (float) $data['subtotal']);
-        $this->assertEquals(9000.0, (float) $data['tax']);
+        $this->assertEquals(6000.0, (float) $data['tax']);
+        $this->assertEquals(3000.0, (float) $data['service']);
         $this->assertEquals(69000.0, (float) $data['total']);
     }
 
@@ -234,9 +235,10 @@ class SecurityAuditTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        // Subtotal: 60000, Discount 10%: 6000 -> 54000, Tax 15%: 8100 -> Total: 62100
+        // Subtotal: 60000, Discount 10%: 6000 -> 54000, Tax 10%: 5400, Service 5%: 2700 -> Total: 62100
         $this->assertEquals(60000.0, (float) $response->json('subtotal'));
-        $this->assertEquals(8100.0, (float) $response->json('tax'));
+        $this->assertEquals(5400.0, (float) $response->json('tax'));
+        $this->assertEquals(2700.0, (float) $response->json('service'));
         $this->assertEquals(62100.0, (float) $response->json('total'));
         $this->assertEquals('paid', $response->json('payment_status'));
 

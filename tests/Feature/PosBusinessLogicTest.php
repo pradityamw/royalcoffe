@@ -89,7 +89,7 @@ class PosBusinessLogicTest extends TestCase
             'items' => [['product_id' => $this->product->id, 'qty' => 1]],
         ])->assertStatus(422);
 
-        // Manipulated price & total ignored; server calculates 2 * 25000 + 15% tax = 57500
+        // Manipulated price & total ignored; server calculates 2 * 25000 + 10% tax (5000) + 5% service (2500) = 57500
         $res = $this->actingAs($this->cashier1)->postJson('/api/orders', [
             'customer_name' => 'Budi',
             'order_type' => 'dine_in',
@@ -97,12 +97,14 @@ class PosBusinessLogicTest extends TestCase
             'cash_received' => 100000,
             'subtotal' => 1,
             'tax' => 0,
+            'service' => 0,
             'total' => 1,
             'items' => [['product_id' => $this->product->id, 'qty' => 2, 'price' => 1]],
         ])->assertStatus(201);
 
         $this->assertEquals(50000.0, (float) $res->json('subtotal'));
-        $this->assertEquals(7500.0, (float) $res->json('tax'));
+        $this->assertEquals(5000.0, (float) $res->json('tax'));
+        $this->assertEquals(2500.0, (float) $res->json('service'));
         $this->assertEquals(57500.0, (float) $res->json('total'));
         $this->assertEquals(100000.0, (float) $res->json('cash_received'));
         $this->assertEquals(42500.0, (float) $res->json('cash_change'));

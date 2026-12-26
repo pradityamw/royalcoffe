@@ -21,6 +21,7 @@ class Order extends Model
         'customer_name',
         'subtotal',
         'tax',
+        'service',
         'total',
         'payment_method',
         'cash_received',
@@ -35,6 +36,7 @@ class Order extends Model
         return [
             'subtotal' => 'float',
             'tax' => 'float',
+            'service' => 'float',
             'total' => 'float',
             'cash_received' => 'float',
             'cash_change' => 'float',

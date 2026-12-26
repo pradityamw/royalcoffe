@@ -437,33 +437,69 @@ function reportsPage() {
             }
         },
 
+        formatExcelNumber(val) {
+            if (val === null || val === undefined || val === '') return '';
+            return Math.round(Number(val)).toLocaleString('id-ID');
+        },
+
+        formatExcelDateTime(iso) {
+            if (!iso) return '-';
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return String(iso).slice(0, 16).replace('T', ' ');
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        },
+
         exportExcel() {
             if (!window.XLSX) return;
             const wb = window.XLSX.utils.book_new();
             const wsOrders = window.XLSX.utils.json_to_sheet(this.orders.map(o => ({
                 Invoice: o.invoice_number,
-                Pelanggan: o.customer_name,
+                Pelanggan: o.customer_name || '-',
+                Tipe: o.table ? o.table.table_number : (o.order_type === 'dine_in' ? 'Dine In' : 'Take Away'),
                 Metode: (o.payment_method || '').toUpperCase(),
-                Tunai_Dibayar: o.cash_received ?? '',
-                Kembalian: o.cash_change ?? '',
-                Total: o.total,
-                Tanggal: o.created_at
+                Subtotal: this.formatExcelNumber(o.subtotal),
+                'Tax_10%': this.formatExcelNumber(o.tax),
+                'Service_5%': this.formatExcelNumber(o.service ?? (Number(o.subtotal || 0) * 0.05)),
+                Total: this.formatExcelNumber(o.total),
+                Tunai_Dibayar: o.payment_method === 'cash' && o.cash_received !== null ? this.formatExcelNumber(o.cash_received) : '-',
+                Kembalian: o.payment_method === 'cash' && o.cash_change !== null ? this.formatExcelNumber(o.cash_change) : '-',
+                Waktu: this.formatExcelDateTime(o.created_at),
             })));
+            wsOrders['!cols'] = [
+                { wch: 18 }, { wch: 18 }, { wch: 12 }, { wch: 10 },
+                { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
+                { wch: 15 }, { wch: 13 }, { wch: 18 },
+            ];
+
             const wsExp = window.XLSX.utils.json_to_sheet(this.expenses.map(e => ({
-                Tanggal: e.expense_date, Keterangan: e.title, Kategori: e.category, Nominal: e.amount
+                Tanggal: e.expense_date,
+                Keterangan: e.title,
+                Kategori: e.category,
+                Nominal: this.formatExcelNumber(e.amount),
             })));
+            wsExp['!cols'] = [
+                { wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 15 },
+            ];
+
             const wsShifts = window.XLSX.utils.json_to_sheet(this.shifts.map(s => ({
-                Tanggal_Buka: s.opened_at,
+                Waktu_Buka: this.formatExcelDateTime(s.opened_at),
                 Kasir: s.user_name,
-                Status: s.status,
-                Kas_Awal: s.opening_cash,
-                Cash_Masuk: s.cash_in,
-                QRIS: s.qris_in,
-                Transfer: s.transfer_in,
-                Estimasi_Kasir: s.expected_cash,
-                Kas_Aktual_Tutup: s.closing_cash ?? '',
-                Selisih: s.variance ?? ''
+                Status: s.status === 'open' ? 'Aktif' : 'Ditutup',
+                Kas_Awal: this.formatExcelNumber(s.opening_cash),
+                Cash_Masuk: this.formatExcelNumber(s.cash_in),
+                QRIS: this.formatExcelNumber(s.qris_in),
+                Transfer: this.formatExcelNumber(s.transfer_in),
+                Estimasi_Kasir: this.formatExcelNumber(s.expected_cash),
+                Kas_Aktual_Tutup: s.closing_cash !== null ? this.formatExcelNumber(s.closing_cash) : '-',
+                Selisih: s.variance !== null ? this.formatExcelNumber(s.variance) : '-',
             })));
+            wsShifts['!cols'] = [
+                { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 14 },
+                { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 },
+                { wch: 18 }, { wch: 14 },
+            ];
+
             window.XLSX.utils.book_append_sheet(wb, wsOrders, 'Penjualan');
             window.XLSX.utils.book_append_sheet(wb, wsExp, 'Pengeluaran');
             window.XLSX.utils.book_append_sheet(wb, wsShifts, 'Cashflow_Shift');

@@ -220,8 +220,12 @@
                         <span x-text="window.formatRupiah(subtotal)"></span>
                     </div>
                     <div class="flex justify-between text-stone-500">
-                        <span>Pajak (15%)</span>
+                        <span>Pajak (10%)</span>
                         <span x-text="window.formatRupiah(tax)"></span>
+                    </div>
+                    <div class="flex justify-between text-stone-500">
+                        <span>Service (5%)</span>
+                        <span x-text="window.formatRupiah(service)"></span>
                     </div>
                     <div class="flex justify-between text-sm font-bold text-coffee-950 pt-1 border-t border-stone-200">
                         <span>Total Bayar</span>
@@ -453,7 +457,8 @@
                 </template>
                 <hr class="border-t border-dashed border-black my-1.5">
                 <div class="flex justify-between gap-2"><span>Subtotal</span><span class="whitespace-nowrap" x-text="window.formatRupiah(checkoutSuccessOrder.subtotal)"></span></div>
-                <div class="flex justify-between gap-2"><span>Pajak (15%)</span><span class="whitespace-nowrap" x-text="window.formatRupiah(checkoutSuccessOrder.tax)"></span></div>
+                <div class="flex justify-between gap-2"><span>Pajak (10%)</span><span class="whitespace-nowrap" x-text="window.formatRupiah(checkoutSuccessOrder.tax)"></span></div>
+                <div class="flex justify-between gap-2"><span>Service (5%)</span><span class="whitespace-nowrap" x-text="window.formatRupiah(checkoutSuccessOrder.service || 0)"></span></div>
                 <div class="flex justify-between gap-2 text-sm font-bold pt-1"><span>TOTAL</span><span class="whitespace-nowrap" x-text="window.formatRupiah(checkoutSuccessOrder.total)"></span></div>
                 <template x-if="checkoutSuccessOrder.payment_method === 'cash' && checkoutSuccessOrder.cash_received !== null">
                     <div class="space-y-0.5 pt-1 border-t border-dashed border-black">
@@ -531,12 +536,17 @@ function posTerminal(config = {}) {
 
         get tax() {
             const disc = this.subtotal * ((this.discountPercent || 0) / 100);
-            return (this.subtotal - disc) * 0.15;
+            return (this.subtotal - disc) * 0.10;
+        },
+
+        get service() {
+            const disc = this.subtotal * ((this.discountPercent || 0) / 100);
+            return (this.subtotal - disc) * 0.05;
         },
 
         get total() {
             const disc = this.subtotal * ((this.discountPercent || 0) / 100);
-            return (this.subtotal - disc) + this.tax;
+            return (this.subtotal - disc) + this.tax + this.service;
         },
 
         get cashChange() {
