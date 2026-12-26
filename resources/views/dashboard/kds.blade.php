@@ -146,6 +146,12 @@ function kdsBoard() {
                         }
                     });
             }
+
+            setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    this.fetchOrders(true);
+                }
+            }, 3000);
         },
 
         async setFilter(newFilter) {
@@ -153,14 +159,29 @@ function kdsBoard() {
             await this.fetchOrders();
         },
 
-        async fetchOrders() {
-            this.loading = true;
+        async fetchOrders(silent = false) {
+            if (!silent) {
+                this.loading = true;
+            }
             try {
-                this.orders = await window.apiFetch(`/api/orders?filter=${this.filter}&is_continued=1`);
+                const freshOrders = await window.apiFetch(`/api/orders?filter=${this.filter}&is_continued=1`);
+                if (silent && this.filter === 'active') {
+                    const existingIds = new Set(this.orders.map(o => o.id));
+                    const newlyAdded = freshOrders.filter(o => !existingIds.has(o.id));
+                    if (newlyAdded.length > 0) {
+                        this.playChime();
+                        window.toast.info(`Pesanan baru masuk: ${newlyAdded[0].invoice_number}`);
+                    }
+                }
+                this.orders = freshOrders;
             } catch (err) {
-                window.toast.error(err.message);
+                if (!silent) {
+                    window.toast.error(err.message);
+                }
             } finally {
-                this.loading = false;
+                if (!silent) {
+                    this.loading = false;
+                }
             }
         },
 
