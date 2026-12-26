@@ -279,4 +279,53 @@ class PosBusinessLogicTest extends TestCase
         $this->assertEquals(300000.0, (float) $dashAfter->json('cashflow_today.cash_in_drawer'));
         $this->assertEquals(1, $dashAfter->json('cashflow_today.rolled_back_count'));
     }
+
+    public function test_financial_reports_include_cashflow_and_payment_method_breakdown(): void
+    {
+        $this->actingAs($this->cashier1)->postJson('/api/shifts/open', [
+            'opening_cash' => 200000,
+        ])->assertStatus(201);
+
+        // Cash order: 25000 + 15% = 28750 (paid 50000, change 21250)
+        $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Pelanggan Cash',
+            'payment_method' => 'cash',
+            'cash_received' => 50000,
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(201);
+
+        // QRIS order: 28750
+        $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Pelanggan QRIS',
+            'payment_method' => 'qris',
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(201);
+
+        // Transfer order: 28750
+        $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Pelanggan Transfer',
+            'payment_method' => 'transfer',
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(201);
+
+        $today = now()->toDateString();
+        $report = $this->actingAs($this->owner)->getJson("/api/reports?start_date={$today}&end_date={$today}")
+            ->assertStatus(200);
+
+        $this->assertEquals(1, $report->json('payment_breakdown.cash.count'));
+        $this->assertEquals(28750.0, (float) $report->json('payment_breakdown.cash.total'));
+        $this->assertEquals(50000.0, (float) $report->json('payment_breakdown.cash.received'));
+        $this->assertEquals(21250.0, (float) $report->json('payment_breakdown.cash.change'));
+
+        $this->assertEquals(1, $report->json('payment_breakdown.qris.count'));
+        $this->assertEquals(28750.0, (float) $report->json('payment_breakdown.qris.total'));
+
+        $this->assertEquals(1, $report->json('payment_breakdown.transfer.count'));
+        $this->assertEquals(28750.0, (float) $report->json('payment_breakdown.transfer.total'));
+
+        $this->assertEquals(200000.0, (float) $report->json('cashflow_summary.opening_cash'));
+        $this->assertEquals(28750.0, (float) $report->json('cashflow_summary.cash_in'));
+        $this->assertEquals(228750.0, (float) $report->json('cashflow_summary.cash_in_drawer'));
+        $this->assertCount(1, $report->json('shifts'));
+    }
 }
