@@ -143,7 +143,7 @@
                 </select>
                 <div class="text-xs space-y-1">
                     <div class="flex justify-between text-stone-500"><span>Subtotal</span><span x-text="window.formatRupiah(cartSubtotal)"></span></div>
-                    <div class="flex justify-between text-stone-500"><span>Pajak (10%)</span><span x-text="window.formatRupiah(cartSubtotal * 0.1)"></span></div>
+                    <div class="flex justify-between text-stone-500"><span>Pajak (15%)</span><span x-text="window.formatRupiah(cartSubtotal * 0.15)"></span></div>
                     <div class="flex justify-between font-bold text-sm text-coffee-950"><span>Total</span><span x-text="window.formatRupiah(cartTotal)"></span></div>
                 </div>
                 <button type="submit" :disabled="submitting" class="w-full py-3 bg-coffee-700 hover:bg-coffee-800 text-white rounded-xl font-bold text-sm cursor-pointer">
@@ -190,7 +190,7 @@ function customerOrder() {
         },
 
         get cartTotal() {
-            return this.cartSubtotal * 1.1;
+            return this.cartSubtotal * 1.15;
         },
 
         init() {

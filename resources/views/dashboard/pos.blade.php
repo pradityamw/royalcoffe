@@ -4,7 +4,10 @@
 @section('page-title', 'Point of Sale (POS)')
 
 @section('content')
-<div x-data="posTerminal()" x-init="init()" class="flex flex-col gap-4 h-[calc(100vh-8rem)]">
+@php
+    $isOwner = auth()->user()->role === 'owner';
+@endphp
+<div x-data="posTerminal({ isOwner: {{ $isOwner ? 'true' : 'false' }} })" x-init="init()" class="flex flex-col gap-4 h-[calc(100vh-8rem)]">
 
     <!-- Waiter Call Alert Bar -->
     <div x-show="callingTables.length > 0" x-cloak
@@ -19,6 +22,48 @@
                     Selesai (<span x-text="t.table_number"></span>)
                 </button>
             </template>
+        </div>
+    </div>
+
+    <!-- Top Shift Cashflow & Reprint Bar -->
+    <div class="bg-white rounded-2xl border border-stone-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 flex-shrink-0 shadow-sm no-print">
+        <div class="flex flex-wrap items-center gap-4 text-xs">
+            <template x-if="currentShift">
+                <div class="flex flex-wrap items-center gap-4">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        <span class="font-bold text-stone-700">Shift Aktif</span>
+                    </div>
+                    <div class="text-stone-500">
+                        Kas Awal: <strong class="text-stone-900" x-text="window.formatRupiah(currentShift.opening_cash)"></strong>
+                    </div>
+                    <div class="text-stone-500">
+                        Penjualan Cash: <strong class="text-emerald-700" x-text="window.formatRupiah(currentShift.cash_sales || 0)"></strong>
+                    </div>
+                    <div class="text-stone-500">
+                        Kas di Mesin: <strong class="text-coffee-800" x-text="window.formatRupiah(currentShift.expected_cash || currentShift.opening_cash)"></strong>
+                    </div>
+                </div>
+            </template>
+            <template x-if="shiftLoaded && !currentShift">
+                <div class="flex items-center gap-2 text-amber-700 font-semibold">
+                    <span>Shift kasir belum dibuka</span>
+                    <button @click="isOpenShiftModal = true" class="px-2.5 py-1 bg-coffee-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">
+                        Buka Shift
+                    </button>
+                </div>
+            </template>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button @click="openReprintModal()"
+                    class="px-3.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-bold cursor-pointer transition-all">
+                Cetak Struk Ulang
+            </button>
+            <button x-show="currentShift" @click="isCloseShiftModal = true"
+                    class="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold cursor-pointer transition-all">
+                Tutup Shift
+            </button>
         </div>
     </div>
 
@@ -68,7 +113,7 @@
         <div class="lg:col-span-4 bg-white rounded-2xl border border-stone-200 shadow-sm flex flex-col min-h-0 overflow-hidden">
             <div class="p-4 border-b border-stone-100 flex items-center justify-between">
                 <h3 class="font-bold text-coffee-950 text-sm">Keranjang Kasir (<span x-text="cart.length"></span>)</h3>
-                <button @click="isHistoryOpen = true" class="text-xs font-bold text-coffee-700 hover:underline cursor-pointer">Riwayat</button>
+                <button @click="openReprintModal()" class="text-xs font-bold text-coffee-700 hover:underline cursor-pointer">Riwayat &amp; Cetak Ulang</button>
             </div>
 
             <!-- Cart Items -->
@@ -98,18 +143,19 @@
             <!-- Checkout Form -->
             <div class="p-4 border-t border-stone-100 bg-stone-50/60 space-y-3">
                 <div class="grid grid-cols-2 gap-2">
-                    <select x-model="selectedTableId" class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs">
-                        <option value="">Takeaway / Tanpa Meja</option>
-                        <template x-for="t in tables" :key="t.id">
-                            <option :value="t.id" x-text="t.table_number + ' (' + t.status + ')'"></option>
-                        </template>
+                    <select x-model="orderType" class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-semibold">
+                        <option value="dine_in">Dine In</option>
+                        <option value="take_away">Take Away</option>
                     </select>
-                    <input type="text" x-model="customerName" placeholder="Nama Pelanggan"
-                           class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs">
+                    <div>
+                        <input type="text" x-model="customerName" required placeholder="Nama Pelanggan (Wajib) *"
+                               :class="!customerName.trim() && cart.length > 0 ? 'border-amber-400 focus:border-rose-500' : 'border-stone-200 focus:border-coffee-700'"
+                               class="w-full px-3 py-2 bg-white border rounded-xl text-xs focus:outline-none">
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-2">
-                    <select x-model="paymentMethod" class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-semibold">
+                    <select x-model="paymentMethod" @change="if (paymentMethod !== 'cash') cashReceived = ''" class="px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-semibold">
                         <option value="cash">Cash (Tunai)</option>
                         <option value="qris">QRIS</option>
                         <option value="transfer">Transfer Bank</option>
@@ -120,13 +166,42 @@
                     </div>
                 </div>
 
+                <!-- Cash Payment Input & Live Change -->
+                <div x-show="paymentMethod === 'cash'" class="p-3 rounded-xl bg-white border border-stone-200 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="text-[11px] font-bold text-stone-600">Uang Cash Dibayar</label>
+                        <div class="flex gap-1">
+                            <button type="button" @click="cashReceived = Math.ceil(total)" :disabled="cart.length === 0"
+                                    class="px-2 py-0.5 rounded bg-stone-100 hover:bg-coffee-100 text-[10px] font-bold text-stone-700 cursor-pointer disabled:opacity-40">
+                                Uang Pas
+                            </button>
+                            <button type="button" @click="cashReceived = 50000"
+                                    class="px-2 py-0.5 rounded bg-stone-100 hover:bg-coffee-100 text-[10px] font-bold text-stone-700 cursor-pointer">
+                                50rb
+                            </button>
+                            <button type="button" @click="cashReceived = 100000"
+                                    class="px-2 py-0.5 rounded bg-stone-100 hover:bg-coffee-100 text-[10px] font-bold text-stone-700 cursor-pointer">
+                                100rb
+                            </button>
+                        </div>
+                    </div>
+                    <input type="number" min="0" step="500" x-model.number="cashReceived" placeholder="Masukkan nominal cash..."
+                           class="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold focus:outline-none focus:border-coffee-700">
+                    <div x-show="cart.length > 0 && cashReceived !== '' && cashReceived !== null" class="flex justify-between items-center text-xs pt-1">
+                        <span class="font-semibold" :class="cashChange >= 0 ? 'text-emerald-700' : 'text-rose-600'"
+                              x-text="cashChange >= 0 ? 'Kembalian' : 'Kurang Bayar'"></span>
+                        <span class="font-bold text-sm" :class="cashChange >= 0 ? 'text-emerald-700' : 'text-rose-600'"
+                              x-text="window.formatRupiah(Math.abs(cashChange))"></span>
+                    </div>
+                </div>
+
                 <div class="space-y-1 text-xs pt-1">
                     <div class="flex justify-between text-stone-500">
                         <span>Subtotal</span>
                         <span x-text="window.formatRupiah(subtotal)"></span>
                     </div>
                     <div class="flex justify-between text-stone-500">
-                        <span>Pajak (10%)</span>
+                        <span>Pajak (15%)</span>
                         <span x-text="window.formatRupiah(tax)"></span>
                     </div>
                     <div class="flex justify-between text-sm font-bold text-coffee-950 pt-1 border-t border-stone-200">
@@ -135,11 +210,84 @@
                     </div>
                 </div>
 
-                <button @click="handleCheckout()" :disabled="submitting || cart.length === 0"
-                        class="w-full py-3 bg-coffee-700 hover:bg-coffee-800 disabled:opacity-50 text-white rounded-xl font-bold text-xs shadow-md cursor-pointer transition-all">
-                    <span x-text="submitting ? 'Memproses...' : 'Bayar & Kirim ke Dapur'"></span>
+                <button @click="handleCheckout()"
+                        :disabled="submitting || cart.length === 0 || !customerName.trim() || (paymentMethod === 'cash' && (cashReceived === '' || cashReceived === null || Number(cashReceived) < total))"
+                        class="w-full py-3 bg-coffee-700 hover:bg-coffee-800 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-bold text-xs shadow-md cursor-pointer transition-all">
+                    <span x-text="submitting ? 'Memproses...' : (!customerName.trim() && cart.length > 0 ? 'Isi Nama Pelanggan Dahulu' : 'Bayar & Kirim ke Dapur')"></span>
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- Opening Cash Modal (Mandatory on Cashier Login) -->
+    <div x-show="isOpenShiftModal" x-cloak class="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div>
+                <h3 class="text-lg font-bold text-coffee-950">Buka Shift Kasir</h3>
+                <p class="text-xs text-stone-500 mt-1">Masukkan jumlah nominal uang tunai awal yang ada di dalam mesin kasir untuk tracking cashflow.</p>
+            </div>
+            <form @submit.prevent="openShift()" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1.5">Nominal Kas Awal Mesin Kasir (Rp)</label>
+                    <input type="number" min="0" step="1000" x-model.number="openingCashInput" required placeholder="Contoh: 500000"
+                           class="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm font-bold focus:outline-none focus:border-coffee-700">
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" @click="openingCashInput = 0" class="px-2.5 py-1 bg-stone-100 hover:bg-coffee-100 rounded-lg text-[11px] font-bold cursor-pointer">Rp 0</button>
+                    <button type="button" @click="openingCashInput = 200000" class="px-2.5 py-1 bg-stone-100 hover:bg-coffee-100 rounded-lg text-[11px] font-bold cursor-pointer">Rp 200.000</button>
+                    <button type="button" @click="openingCashInput = 500000" class="px-2.5 py-1 bg-stone-100 hover:bg-coffee-100 rounded-lg text-[11px] font-bold cursor-pointer">Rp 500.000</button>
+                    <button type="button" @click="openingCashInput = 1000000" class="px-2.5 py-1 bg-stone-100 hover:bg-coffee-100 rounded-lg text-[11px] font-bold cursor-pointer">Rp 1.000.000</button>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">Catatan (Opsional)</label>
+                    <input type="text" x-model="shiftNotesInput" placeholder="Shift Pagi / Kasir 1..."
+                           class="w-full px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="submit" :disabled="shiftSubmitting" class="flex-1 py-2.5 bg-coffee-700 hover:bg-coffee-800 text-white rounded-xl text-xs font-bold cursor-pointer">
+                        <span x-text="shiftSubmitting ? 'Menyimpan...' : 'Mulai Shift Kasir'"></span>
+                    </button>
+                    <button x-show="isOwner" type="button" @click="isOpenShiftModal = false" class="px-4 py-2.5 bg-stone-100 text-stone-700 rounded-xl text-xs font-bold cursor-pointer">
+                        Lewati
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Close Shift Modal -->
+    <div x-show="isCloseShiftModal" x-cloak class="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-coffee-950">Tutup Shift Kasir</h3>
+                <button @click="isCloseShiftModal = false" class="text-stone-400 hover:text-stone-700 font-bold cursor-pointer">&times;</button>
+            </div>
+            <template x-if="currentShift">
+                <div class="bg-stone-50 p-4 rounded-xl text-xs space-y-1.5">
+                    <div class="flex justify-between"><span>Kas Awal</span><strong x-text="window.formatRupiah(currentShift.opening_cash)"></strong></div>
+                    <div class="flex justify-between"><span>Penjualan Cash</span><strong class="text-emerald-700" x-text="window.formatRupiah(currentShift.cash_sales || 0)"></strong></div>
+                    <div class="flex justify-between"><span>Penjualan Non-Cash</span><strong x-text="window.formatRupiah(currentShift.non_cash_sales || 0)"></strong></div>
+                    <div class="flex justify-between font-bold text-sm text-coffee-950 pt-2 border-t border-stone-200">
+                        <span>Estimasi Uang Cash di Mesin</span>
+                        <span x-text="window.formatRupiah(currentShift.expected_cash || currentShift.opening_cash)"></span>
+                    </div>
+                </div>
+            </template>
+            <form @submit.prevent="closeShift()" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1.5">Nominal Uang Cash Aktual di Mesin (Rp)</label>
+                    <input type="number" min="0" step="1000" x-model.number="closingCashInput" required placeholder="Hitung uang fisik di mesin kasir..."
+                           class="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm font-bold">
+                </div>
+                <div class="flex gap-2">
+                    <button type="submit" :disabled="shiftSubmitting" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer">
+                        Tutup Shift
+                    </button>
+                    <button type="button" @click="isCloseShiftModal = false" class="flex-1 py-2.5 bg-stone-100 text-stone-700 rounded-xl text-xs font-bold cursor-pointer">
+                        Batal
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -148,44 +296,79 @@
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div class="text-center">
                 <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 font-bold text-xl">&#10003;</div>
-                <h3 class="text-lg font-bold text-coffee-950">Transaksi Berhasil!</h3>
+                <h3 class="text-lg font-bold text-coffee-950" x-text="isReprint ? 'Preview Cetak Struk Ulang' : 'Transaksi Berhasil!'"></h3>
                 <p class="text-xs text-stone-500" x-text="checkoutSuccessOrder?.invoice_number"></p>
             </div>
             <div class="bg-stone-50 p-4 rounded-xl text-xs space-y-1.5">
                 <div class="flex justify-between"><span>Pelanggan</span><strong x-text="checkoutSuccessOrder?.customer_name"></strong></div>
-                <div class="flex justify-between"><span>Metode</span><strong class="uppercase" x-text="checkoutSuccessOrder?.payment_method"></strong></div>
+                <div class="flex justify-between"><span>Tipe Pesanan</span><strong x-text="formatOrderType(checkoutSuccessOrder)"></strong></div>
+                <div class="flex justify-between"><span>Metode Pembayaran</span><strong x-text="formatPaymentMethod(checkoutSuccessOrder?.payment_method)"></strong></div>
                 <div class="flex justify-between text-sm font-bold text-coffee-900 pt-2 border-t border-stone-200">
                     <span>Total</span>
                     <span x-text="window.formatRupiah(checkoutSuccessOrder?.total)"></span>
                 </div>
+                <template x-if="checkoutSuccessOrder?.payment_method === 'cash' && checkoutSuccessOrder?.cash_received !== null">
+                    <div class="space-y-1 pt-1 border-t border-dashed border-stone-300">
+                        <div class="flex justify-between text-stone-600">
+                            <span>Tunai Dibayar</span>
+                            <span x-text="window.formatRupiah(checkoutSuccessOrder?.cash_received)"></span>
+                        </div>
+                        <div class="flex justify-between text-emerald-700 font-bold">
+                            <span>Kembalian</span>
+                            <span x-text="window.formatRupiah(checkoutSuccessOrder?.cash_change || 0)"></span>
+                        </div>
+                    </div>
+                </template>
             </div>
             <div class="flex gap-2">
-                <button @click="window.print()" class="flex-1 py-2.5 bg-coffee-700 text-white rounded-xl text-xs font-bold cursor-pointer">Cetak Struk</button>
-                <button @click="checkoutSuccessOrder = null" class="flex-1 py-2.5 bg-stone-100 text-stone-700 rounded-xl text-xs font-bold cursor-pointer">Tutup</button>
+                <button @click="printReceipt()" class="flex-1 py-2.5 bg-coffee-700 text-white rounded-xl text-xs font-bold cursor-pointer">Cetak Struk</button>
+                <button @click="checkoutSuccessOrder = null; isReprint = false" class="flex-1 py-2.5 bg-stone-100 text-stone-700 rounded-xl text-xs font-bold cursor-pointer">Tutup</button>
             </div>
         </div>
     </div>
 
-    <!-- History Modal -->
-    <div x-show="isHistoryOpen" x-cloak class="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[80vh] flex flex-col">
+    <!-- Reprint Receipt Modal (Cetak Struk Ulang) -->
+    <div x-show="isReprintOpen" x-cloak class="fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[85vh] flex flex-col">
             <div class="flex items-center justify-between">
-                <h3 class="font-bold text-coffee-950">Riwayat Transaksi Terakhir</h3>
-                <button @click="isHistoryOpen = false" class="text-stone-400 hover:text-stone-700 font-bold cursor-pointer">&times;</button>
+                <div>
+                    <h3 class="font-bold text-coffee-950 text-base">Cetak Struk Ulang</h3>
+                    <p class="text-xs text-stone-500">Cari transaksi berdasarkan nomor invoice, nama pelanggan, atau tanggal.</p>
+                </div>
+                <button @click="isReprintOpen = false" class="text-stone-400 hover:text-stone-700 font-bold text-xl cursor-pointer">&times;</button>
             </div>
-            <div class="flex-1 overflow-y-auto space-y-2">
-                <template x-for="tx in sessionTransactions" :key="tx.id">
-                    <div class="p-3 rounded-xl bg-stone-50 border border-stone-100 flex items-center justify-between text-xs">
-                        <div>
-                            <p class="font-bold text-coffee-900" x-text="tx.invoice_number"></p>
-                            <p class="text-stone-500" x-text="tx.customer_name + ' • ' + (tx.payment_method || '').toUpperCase()"></p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input type="text" x-model="reprintSearch" @input.debounce.300ms="searchTransactions()"
+                       placeholder="Cari invoice / nama pelanggan..."
+                       class="sm:col-span-2 px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-coffee-700">
+                <input type="date" x-model="reprintDate" @change="searchTransactions()"
+                       class="px-3.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:outline-none focus:border-coffee-700">
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-2 pr-1">
+                <template x-for="tx in reprintResults" :key="tx.id">
+                    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-100 flex items-center justify-between gap-3 text-xs">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <p class="font-bold text-coffee-900" x-text="tx.invoice_number"></p>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-coffee-100 text-coffee-800" x-text="formatOrderType(tx)"></span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200 text-stone-700 uppercase" x-text="tx.payment_method"></span>
+                            </div>
+                            <p class="text-stone-600 mt-0.5" x-text="tx.customer_name + ' • ' + formatDateTime(tx.created_at)"></p>
                         </div>
-                        <div class="text-right">
+                        <div class="flex items-center gap-3 flex-shrink-0">
                             <p class="font-bold text-stone-900" x-text="window.formatRupiah(tx.total)"></p>
-                            <button @click="checkoutSuccessOrder = tx; isHistoryOpen = false" class="text-[11px] text-coffee-700 font-bold hover:underline cursor-pointer">Struk</button>
+                            <button @click="triggerReprint(tx)"
+                                    class="px-3 py-1.5 bg-coffee-700 hover:bg-coffee-800 text-white rounded-lg text-[11px] font-bold cursor-pointer">
+                                Cetak Ulang
+                            </button>
                         </div>
                     </div>
                 </template>
+                <div x-show="reprintResults.length === 0" class="text-center py-10 text-xs text-stone-400">
+                    Tidak ada transaksi ditemukan.
+                </div>
             </div>
         </div>
     </div>
@@ -195,12 +378,15 @@
         <div class="text-center border-b border-dashed border-black pb-2 mb-2">
             <h2 class="font-bold text-base">ROYALL COFFE</h2>
             <p class="text-[10px]">Coffee Shop &amp; Eatery</p>
+            <p x-show="isReprint" class="text-[10px] font-bold mt-0.5">[SALINAN / CETAK ULANG]</p>
         </div>
         <template x-if="checkoutSuccessOrder">
             <div class="text-[11px] space-y-1">
                 <p>Invoice: <span x-text="checkoutSuccessOrder.invoice_number"></span></p>
+                <p>Tanggal: <span x-text="formatDateTime(checkoutSuccessOrder.created_at)"></span></p>
                 <p>Pelanggan: <span x-text="checkoutSuccessOrder.customer_name"></span></p>
-                <p>Meja: <span x-text="checkoutSuccessOrder.table ? checkoutSuccessOrder.table.table_number : 'Takeaway'"></span></p>
+                <p>Tipe: <span x-text="formatOrderType(checkoutSuccessOrder)"></span></p>
+                <p>Pembayaran: <strong x-text="formatPaymentMethod(checkoutSuccessOrder.payment_method)"></strong></p>
                 <hr class="border-dashed border-black my-1.5">
                 <template x-for="item in (checkoutSuccessOrder.order_items || [])" :key="item.id">
                     <div class="flex justify-between">
@@ -210,8 +396,14 @@
                 </template>
                 <hr class="border-dashed border-black my-1.5">
                 <div class="flex justify-between"><span>Subtotal</span><span x-text="window.formatRupiah(checkoutSuccessOrder.subtotal)"></span></div>
-                <div class="flex justify-between"><span>Pajak (10%)</span><span x-text="window.formatRupiah(checkoutSuccessOrder.tax)"></span></div>
+                <div class="flex justify-between"><span>Pajak (15%)</span><span x-text="window.formatRupiah(checkoutSuccessOrder.tax)"></span></div>
                 <div class="flex justify-between font-bold"><span>TOTAL</span><span x-text="window.formatRupiah(checkoutSuccessOrder.total)"></span></div>
+                <template x-if="checkoutSuccessOrder.payment_method === 'cash' && checkoutSuccessOrder.cash_received !== null">
+                    <div class="space-y-0.5 pt-1 border-t border-dashed border-black">
+                        <div class="flex justify-between"><span>Tunai</span><span x-text="window.formatRupiah(checkoutSuccessOrder.cash_received)"></span></div>
+                        <div class="flex justify-between font-bold"><span>Kembalian</span><span x-text="window.formatRupiah(checkoutSuccessOrder.cash_change || 0)"></span></div>
+                    </div>
+                </template>
                 <p class="text-center mt-3 text-[10px]">Terima kasih atas kunjungan Anda!</p>
             </div>
         </template>
@@ -221,8 +413,9 @@
 
 @push('scripts')
 <script>
-function posTerminal() {
+function posTerminal(config = {}) {
     return {
+        isOwner: Boolean(config.isOwner),
         products: [],
         categories: [],
         tables: [],
@@ -231,13 +424,30 @@ function posTerminal() {
         searchQuery: '',
         barcodeQuery: '',
         cart: [],
-        selectedTableId: '',
+        orderType: 'dine_in',
         customerName: '',
         discountPercent: 0,
         paymentMethod: 'cash',
+        cashReceived: '',
         submitting: false,
         checkoutSuccessOrder: null,
-        isHistoryOpen: false,
+        isReprint: false,
+
+        // Shift / Cashflow
+        currentShift: null,
+        shiftLoaded: false,
+        isOpenShiftModal: false,
+        isCloseShiftModal: false,
+        openingCashInput: '',
+        closingCashInput: '',
+        shiftNotesInput: '',
+        shiftSubmitting: false,
+
+        // Reprint modal
+        isReprintOpen: false,
+        reprintSearch: '',
+        reprintDate: '',
+        reprintResults: [],
 
         get callingTables() {
             return this.tables.filter(t => t.calling_waiter);
@@ -258,12 +468,41 @@ function posTerminal() {
 
         get tax() {
             const disc = this.subtotal * ((this.discountPercent || 0) / 100);
-            return (this.subtotal - disc) * 0.1;
+            return (this.subtotal - disc) * 0.15;
         },
 
         get total() {
             const disc = this.subtotal * ((this.discountPercent || 0) / 100);
             return (this.subtotal - disc) + this.tax;
+        },
+
+        get cashChange() {
+            const paid = Number(this.cashReceived || 0);
+            return paid - this.total;
+        },
+
+        formatOrderType(order) {
+            if (!order) return '-';
+            if (order.table && order.table.table_number) return order.table.table_number;
+            return order.order_type === 'dine_in' ? 'Dine In' : 'Take Away';
+        },
+
+        formatPaymentMethod(method) {
+            if (!method) return '-';
+            const map = {
+                cash: 'Cash (Tunai)',
+                qris: 'QRIS',
+                transfer: 'Transfer Bank',
+            };
+            return map[method] || method.toUpperCase();
+        },
+
+        formatDateTime(iso) {
+            if (!iso) return '-';
+            return new Date(iso).toLocaleString('id-ID', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit',
+            });
         },
 
         playBeep(freq = 1000, duration = 0.08) {
@@ -283,7 +522,7 @@ function posTerminal() {
         },
 
         async init() {
-            await this.loadData();
+            await Promise.all([this.loadData(), this.loadCurrentShift()]);
 
             if (window.Echo) {
                 window.Echo.channel('tables')
@@ -301,20 +540,126 @@ function posTerminal() {
             }
         },
 
+        async loadCurrentShift() {
+            try {
+                const res = await window.apiFetch('/api/shifts/current');
+                this.currentShift = res.shift || null;
+                this.shiftLoaded = true;
+                if (!this.currentShift && !this.isOwner) {
+                    this.isOpenShiftModal = true;
+                }
+            } catch (err) {
+                this.shiftLoaded = true;
+                window.toast.error(err.message);
+            }
+        },
+
+        async openShift() {
+            if (this.openingCashInput === '' || this.openingCashInput === null || Number(this.openingCashInput) < 0) {
+                window.toast.error('Masukkan nominal kas awal mesin kasir yang valid');
+                return;
+            }
+            this.shiftSubmitting = true;
+            try {
+                const res = await window.apiFetch('/api/shifts/open', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        opening_cash: Number(this.openingCashInput),
+                        notes: this.shiftNotesInput || null,
+                    }),
+                });
+                this.currentShift = res.shift;
+                this.isOpenShiftModal = false;
+                this.openingCashInput = '';
+                this.shiftNotesInput = '';
+                window.toast.success('Shift kasir dibuka. Cashflow siap dicatat!');
+            } catch (err) {
+                window.toast.error(err.message);
+            } finally {
+                this.shiftSubmitting = false;
+            }
+        },
+
+        async closeShift() {
+            if (this.closingCashInput === '' || this.closingCashInput === null || Number(this.closingCashInput) < 0) {
+                window.toast.error('Masukkan nominal kas akhir yang valid');
+                return;
+            }
+            this.shiftSubmitting = true;
+            try {
+                await window.apiFetch('/api/shifts/close', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        closing_cash: Number(this.closingCashInput),
+                    }),
+                });
+                this.currentShift = null;
+                this.isCloseShiftModal = false;
+                this.closingCashInput = '';
+                window.toast.success('Shift kasir berhasil ditutup');
+                if (!this.isOwner) {
+                    this.isOpenShiftModal = true;
+                }
+            } catch (err) {
+                window.toast.error(err.message);
+            } finally {
+                this.shiftSubmitting = false;
+            }
+        },
+
         async loadData() {
             try {
                 const [prodRes, tablesRes, ordersRes] = await Promise.all([
                     window.apiFetch('/api/products?active_only=1'),
                     window.apiFetch('/api/tables'),
-                    window.apiFetch('/api/orders?payment_status=paid&limit=10'),
+                    window.apiFetch('/api/orders?payment_status=paid&limit=20'),
                 ]);
                 this.products = prodRes.products || [];
                 this.categories = prodRes.categories || [];
                 this.tables = tablesRes || [];
                 this.sessionTransactions = ordersRes || [];
+                this.reprintResults = this.sessionTransactions;
             } catch (err) {
                 window.toast.error(err.message);
             }
+        },
+
+        async openReprintModal() {
+            this.isReprintOpen = true;
+            await this.searchTransactions();
+        },
+
+        async searchTransactions() {
+            try {
+                const params = new URLSearchParams({
+                    payment_status: 'paid',
+                    limit: '50',
+                });
+                if (this.reprintSearch.trim()) {
+                    params.set('search', this.reprintSearch.trim());
+                }
+                if (this.reprintDate) {
+                    params.set('date', this.reprintDate);
+                }
+                this.reprintResults = await window.apiFetch('/api/orders?' + params.toString());
+            } catch (err) {
+                window.toast.error(err.message);
+            }
+        },
+
+        triggerReprint(tx) {
+            this.isReprint = true;
+            this.checkoutSuccessOrder = tx;
+            this.isReprintOpen = false;
+            this.$nextTick(() => {
+                window.print();
+            });
+        },
+
+        printReceipt() {
+            this.$nextTick(() => {
+                window.print();
+            });
         },
 
         addToCart(product) {
@@ -374,23 +719,40 @@ function posTerminal() {
 
         async handleCheckout() {
             if (this.cart.length === 0) return;
+            if (!this.customerName.trim()) {
+                window.toast.error('Nama pelanggan wajib diisi sebelum checkout!');
+                return;
+            }
+            if (this.paymentMethod === 'cash') {
+                if (this.cashReceived === '' || this.cashReceived === null || Number(this.cashReceived) < this.total) {
+                    window.toast.error('Nominal uang cash yang dibayarkan kurang dari total tagihan!');
+                    return;
+                }
+            }
+
             this.submitting = true;
             try {
+                const payload = {
+                    idempotency_key: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()),
+                    order_type: this.orderType,
+                    customer_name: this.customerName.trim(),
+                    payment_method: this.paymentMethod,
+                    discount_percent: this.discountPercent || 0,
+                    source: 'pos',
+                    items: this.cart.map(i => ({
+                        product_id: i.product.id,
+                        qty: i.qty,
+                        notes: i.notes || null,
+                    })),
+                };
+
+                if (this.paymentMethod === 'cash') {
+                    payload.cash_received = Number(this.cashReceived);
+                }
+
                 const order = await window.apiFetch('/api/orders', {
                     method: 'POST',
-                    body: JSON.stringify({
-                        idempotency_key: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()),
-                        table_id: this.selectedTableId || null,
-                        customer_name: this.customerName || 'Pelanggan Kasir',
-                        payment_method: this.paymentMethod,
-                        discount_percent: this.discountPercent || 0,
-                        source: 'pos',
-                        items: this.cart.map(i => ({
-                            product_id: i.product.id,
-                            qty: i.qty,
-                            notes: i.notes || null,
-                        })),
-                    }),
+                    body: JSON.stringify(payload),
                 });
 
                 // Update local stocks
@@ -399,12 +761,17 @@ function posTerminal() {
                     if (p) p.stock = Math.max(0, p.stock - c.qty);
                 });
 
+                this.isReprint = false;
                 this.checkoutSuccessOrder = order;
                 this.sessionTransactions.unshift(order);
                 this.cart = [];
-                this.selectedTableId = '';
+                this.orderType = 'dine_in';
                 this.customerName = '';
                 this.discountPercent = 0;
+                this.cashReceived = '';
+
+                // Refresh shift cashflow summary
+                await this.loadCurrentShift();
 
                 if (window.confetti) {
                     window.confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CashierShiftController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ReportController;
@@ -55,6 +56,12 @@ Route::middleware(['auth', 'throttle:api'])->prefix('api')->group(function () {
     Route::get('/orders', [OrderController::class, 'index']);
     Route::post('/orders', [OrderController::class, 'store'])->middleware('role:owner,cashier');
     Route::patch('/orders/{order}', [OrderController::class, 'updateStatus']);
+
+    // Cashier Shifts (Cashflow Tracking)
+    Route::get('/shifts', [CashierShiftController::class, 'index'])->middleware('role:owner');
+    Route::get('/shifts/current', [CashierShiftController::class, 'current'])->middleware('role:owner,cashier');
+    Route::post('/shifts/open', [CashierShiftController::class, 'open'])->middleware('role:owner,cashier');
+    Route::post('/shifts/close', [CashierShiftController::class, 'close'])->middleware('role:owner,cashier');
 
     // Tables
     Route::get('/tables', [TableController::class, 'index']);

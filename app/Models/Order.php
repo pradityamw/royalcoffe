@@ -15,12 +15,16 @@ class Order extends Model
         'invoice_number',
         'idempotency_key',
         'table_id',
+        'order_type',
         'cashier_id',
+        'cashier_shift_id',
         'customer_name',
         'subtotal',
         'tax',
         'total',
         'payment_method',
+        'cash_received',
+        'cash_change',
         'payment_status',
         'order_status',
         'is_continued',
@@ -32,8 +36,20 @@ class Order extends Model
             'subtotal' => 'float',
             'tax' => 'float',
             'total' => 'float',
+            'cash_received' => 'float',
+            'cash_change' => 'float',
             'is_continued' => 'boolean',
         ];
+    }
+
+    public function cashierShift(): BelongsTo
+    {
+        return $this->belongsTo(CashierShift::class, 'cashier_shift_id');
+    }
+
+    public function cashier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cashier_id');
     }
 
     public function table(): BelongsTo

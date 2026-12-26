@@ -131,12 +131,12 @@ class SecurityAuditTest extends TestCase
         $response->assertStatus(201);
         $data = $response->json();
 
-        // Must be forced unpaid, uncontinued, 0% discount, server-calculated 60,000 + 6,000 tax = 66,000
+        // Must be forced unpaid, uncontinued, 0% discount, server-calculated 60,000 + 9,000 (15%) tax = 69,000
         $this->assertEquals('unpaid', $data['payment_status']);
         $this->assertFalse($data['is_continued']);
         $this->assertEquals(60000.0, (float) $data['subtotal']);
-        $this->assertEquals(6000.0, (float) $data['tax']);
-        $this->assertEquals(66000.0, (float) $data['total']);
+        $this->assertEquals(9000.0, (float) $data['tax']);
+        $this->assertEquals(69000.0, (float) $data['total']);
     }
 
     public function test_public_qr_order_rejects_inactive_product_and_excess_qty(): void
@@ -234,10 +234,10 @@ class SecurityAuditTest extends TestCase
         ]);
 
         $response->assertStatus(201);
-        // Subtotal: 60000, Discount 10%: 6000 -> 54000, Tax 10%: 5400 -> Total: 59400
+        // Subtotal: 60000, Discount 10%: 6000 -> 54000, Tax 15%: 8100 -> Total: 62100
         $this->assertEquals(60000.0, (float) $response->json('subtotal'));
-        $this->assertEquals(5400.0, (float) $response->json('tax'));
-        $this->assertEquals(59400.0, (float) $response->json('total'));
+        $this->assertEquals(8100.0, (float) $response->json('tax'));
+        $this->assertEquals(62100.0, (float) $response->json('total'));
         $this->assertEquals('paid', $response->json('payment_status'));
 
         $this->assertEquals(18, $this->product->fresh()->stock);

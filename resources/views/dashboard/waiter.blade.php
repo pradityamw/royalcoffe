@@ -63,7 +63,7 @@
 
                     <div class="p-4 border-t border-stone-100 bg-stone-50/40 space-y-3">
                         <div class="flex justify-between items-center">
-                            <span class="text-xs text-stone-500 font-medium">Total Tagihan (incl. Pajak 10%)</span>
+                            <span class="text-xs text-stone-500 font-medium">Total Tagihan (incl. Pajak 15%)</span>
                             <span class="text-base font-bold text-coffee-900" x-text="window.formatRupiah(order.total)"></span>
                         </div>
                         <div class="flex gap-2">
@@ -95,6 +95,7 @@
                 <p>Invoice: <span x-text="activePrintOrder.invoice_number"></span></p>
                 <p>Meja: <span x-text="activePrintOrder.table ? activePrintOrder.table.table_number : 'Takeaway'"></span></p>
                 <p>Pelanggan: <span x-text="activePrintOrder.customer_name"></span></p>
+                <p>Pembayaran: <strong class="uppercase" x-text="activePrintOrder.payment_method || 'cash'"></strong></p>
                 <hr class="border-dashed border-black my-1.5">
                 <template x-for="item in (activePrintOrder.order_items || [])" :key="item.id">
                     <div class="flex justify-between">

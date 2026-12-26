@@ -7,6 +7,7 @@ use App\Events\OrderUpdated;
 use App\Events\TableUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\CafeTable;
+use App\Models\CashierShift;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -28,11 +29,13 @@ class OrderController extends Controller
             'filter' => ['nullable', 'in:active,completed'],
             'payment_status' => ['nullable', 'in:paid,unpaid'],
             'is_continued' => ['nullable'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
         $user = $request->user();
-        $query = Order::with(['table', 'orderItems.product']);
+        $query = Order::with(['table', 'orderItems.product', 'cashier:id,fullname']);
 
         // Enforce server-side role scoping on order history
         if ($user->role === 'kitchen') {
@@ -60,6 +63,18 @@ class OrderController extends Controller
 
         if (! empty($validated['payment_status']) && in_array($user->role, ['owner', 'cashier'], true)) {
             $query->where('payment_status', $validated['payment_status']);
+        }
+
+        if (! empty($validated['search'])) {
+            $search = trim($validated['search']);
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhere('customer_name', 'like', "%{$search}%");
+            });
+        }
+
+        if (! empty($validated['date'])) {
+            $query->whereDate('created_at', $validated['date']);
         }
 
         if (! empty($validated['limit'])) {
@@ -91,13 +106,17 @@ class OrderController extends Controller
         $validated = $request->validate([
             'idempotency_key' => ['nullable', 'string', 'max:100'],
             'table_id' => ['nullable', 'uuid', 'exists:tables,id'],
-            'customer_name' => ['nullable', 'string', 'max:255'],
+            'order_type' => ['nullable', 'in:dine_in,take_away'],
+            'customer_name' => ['required', 'string', 'min:1', 'max:255'],
             'payment_method' => ['required', 'in:cash,qris,transfer'],
+            'cash_received' => ['nullable', 'numeric', 'min:0'],
             'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'uuid', 'exists:products,id'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:500'],
             'items.*.notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'customer_name.required' => 'Nama pelanggan wajib diisi sebelum checkout.',
         ]);
 
         return $this->createOrderTransaction(
@@ -190,8 +209,28 @@ class OrderController extends Controller
                 }
 
                 $discountAmount = $subtotal * ($discountPercent / 100);
-                $tax = ($subtotal - $discountAmount) * 0.1;
+                $tax = ($subtotal - $discountAmount) * 0.15;
                 $total = ($subtotal - $discountAmount) + $tax;
+
+                $paymentMethod = $validated['payment_method'] ?? 'cash';
+                $cashReceived = null;
+                $cashChange = null;
+                if ($isPos && $paymentMethod === 'cash' && array_key_exists('cash_received', $validated) && $validated['cash_received'] !== null) {
+                    $cashReceived = (float) $validated['cash_received'];
+                    if ($cashReceived < $total) {
+                        abort(422, 'Uang tunai yang dibayarkan kurang dari total tagihan.');
+                    }
+                    $cashChange = $cashReceived - $total;
+                }
+
+                $activeShift = ($isPos && $request->user())
+                    ? CashierShift::where('user_id', $request->user()->id)
+                        ->where('status', 'open')
+                        ->latest('opened_at')
+                        ->first()
+                    : null;
+
+                $orderType = $validated['order_type'] ?? (! empty($validated['table_id']) ? 'dine_in' : 'take_away');
 
                 $invoiceNumber = 'INV-' . now()->format('ymd') . '-' . random_int(1000, 9999);
 
@@ -199,12 +238,16 @@ class OrderController extends Controller
                     'invoice_number' => $invoiceNumber,
                     'idempotency_key' => $idempotencyKey,
                     'table_id' => $validated['table_id'] ?? null,
+                    'order_type' => $orderType,
                     'cashier_id' => $isPos ? $request->user()?->id : null,
-                    'customer_name' => ($validated['customer_name'] ?? null) ?: ($isPos ? 'Pelanggan Kasir' : 'Pelanggan QR'),
+                    'cashier_shift_id' => $activeShift?->id,
+                    'customer_name' => trim($validated['customer_name'] ?? '') ?: ($isPos ? 'Pelanggan Kasir' : 'Pelanggan QR'),
                     'subtotal' => $subtotal,
                     'tax' => $tax,
                     'total' => $total,
-                    'payment_method' => $validated['payment_method'] ?? 'cash',
+                    'payment_method' => $paymentMethod,
+                    'cash_received' => $cashReceived,
+                    'cash_change' => $cashChange,
                     'payment_status' => $isPos ? 'paid' : 'unpaid',
                     'order_status' => 'new',
                     'is_continued' => $isPos,

@@ -39,7 +39,7 @@
                 <div class="p-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/70">
                     <div>
                         <span class="text-xs font-bold text-coffee-800" x-text="order.invoice_number"></span>
-                        <h3 class="font-bold text-stone-900 text-base" x-text="order.table ? order.table.table_number : 'QR / Takeaway'"></h3>
+                        <h3 class="font-bold text-stone-900 text-base" x-text="order.table ? order.table.table_number : (order.order_type === 'dine_in' ? 'Dine In' : 'Take Away')"></h3>
                         <p class="text-xs text-stone-500" x-text="order.customer_name || 'Pelanggan'"></p>
                     </div>
                     <span class="px-3 py-1 rounded-full text-xs font-bold uppercase"

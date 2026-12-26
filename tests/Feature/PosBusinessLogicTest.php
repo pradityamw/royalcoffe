@@ -83,9 +83,18 @@ class PosBusinessLogicTest extends TestCase
             'items' => [['product_id' => $this->product->id, 'qty' => 1]],
         ])->assertStatus(422);
 
-        // Manipulated price & total ignored; server calculates 2 * 25000 + 10% tax = 55000
-        $res = $this->actingAs($this->cashier1)->postJson('/api/orders', [
+        // Missing customer_name rejected
+        $this->actingAs($this->cashier1)->postJson('/api/orders', [
             'payment_method' => 'cash',
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(422);
+
+        // Manipulated price & total ignored; server calculates 2 * 25000 + 15% tax = 57500
+        $res = $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Budi',
+            'order_type' => 'dine_in',
+            'payment_method' => 'cash',
+            'cash_received' => 100000,
             'subtotal' => 1,
             'tax' => 0,
             'total' => 1,
@@ -93,8 +102,11 @@ class PosBusinessLogicTest extends TestCase
         ])->assertStatus(201);
 
         $this->assertEquals(50000.0, (float) $res->json('subtotal'));
-        $this->assertEquals(5000.0, (float) $res->json('tax'));
-        $this->assertEquals(55000.0, (float) $res->json('total'));
+        $this->assertEquals(7500.0, (float) $res->json('tax'));
+        $this->assertEquals(57500.0, (float) $res->json('total'));
+        $this->assertEquals(100000.0, (float) $res->json('cash_received'));
+        $this->assertEquals(42500.0, (float) $res->json('cash_change'));
+        $this->assertEquals('dine_in', $res->json('order_type'));
     }
 
     public function test_duplicate_checkout_with_same_idempotency_key_does_not_double_charge_or_deduct_stock(): void
@@ -103,6 +115,7 @@ class PosBusinessLogicTest extends TestCase
 
         $first = $this->actingAs($this->cashier1)->postJson('/api/orders', [
             'idempotency_key' => $key,
+            'customer_name' => 'Andi',
             'payment_method' => 'qris',
             'items' => [['product_id' => $this->product->id, 'qty' => 3]],
         ])->assertStatus(201);
@@ -110,6 +123,7 @@ class PosBusinessLogicTest extends TestCase
         // Replay / double-click with same idempotency_key
         $second = $this->actingAs($this->cashier1)->postJson('/api/orders', [
             'idempotency_key' => $key,
+            'customer_name' => 'Andi',
             'payment_method' => 'qris',
             'items' => [['product_id' => $this->product->id, 'qty' => 3]],
         ])->assertStatus(200);
@@ -122,6 +136,7 @@ class PosBusinessLogicTest extends TestCase
     public function test_order_cancellation_restores_stock_atomically_and_prevents_double_cancel(): void
     {
         $orderRes = $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Siti',
             'payment_method' => 'cash',
             'items' => [['product_id' => $this->product->id, 'qty' => 4]],
         ])->assertStatus(201);
@@ -166,5 +181,53 @@ class PosBusinessLogicTest extends TestCase
         // Owner sees all
         $ownerHistory = $this->actingAs($this->owner)->getJson('/api/orders?payment_status=paid')->assertStatus(200)->json();
         $this->assertCount(2, $ownerHistory);
+    }
+
+    public function test_cashier_shift_cashflow_and_insufficient_cash_rejection_and_reprint_search(): void
+    {
+        // Cashier opens shift with 500,000 initial cash
+        $openRes = $this->actingAs($this->cashier1)->postJson('/api/shifts/open', [
+            'opening_cash' => 500000,
+            'notes' => 'Shift Pagi',
+        ])->assertStatus(201);
+
+        $this->assertEquals(500000.0, (float) $openRes->json('shift.opening_cash'));
+
+        // Insufficient cash rejected (1 * 25000 + 15% = 28750)
+        $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Rina',
+            'order_type' => 'take_away',
+            'payment_method' => 'cash',
+            'cash_received' => 20000,
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(422);
+
+        // Valid cash order: 28,750 paid with 50,000 -> change 21,250
+        $orderRes = $this->actingAs($this->cashier1)->postJson('/api/orders', [
+            'customer_name' => 'Rina',
+            'order_type' => 'take_away',
+            'payment_method' => 'cash',
+            'cash_received' => 50000,
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+        ])->assertStatus(201);
+
+        $this->assertEquals(21250.0, (float) $orderRes->json('cash_change'));
+        $this->assertEquals('take_away', $orderRes->json('order_type'));
+
+        // Shift cashflow summary reflects opening_cash + cash_sales
+        $shiftRes = $this->actingAs($this->cashier1)->getJson('/api/shifts/current')->assertStatus(200);
+        $this->assertEquals(28750.0, (float) $shiftRes->json('shift.cash_sales'));
+        $this->assertEquals(528750.0, (float) $shiftRes->json('shift.expected_cash'));
+
+        // Reprint search finds the order by customer name or invoice
+        $searchRes = $this->actingAs($this->cashier1)->getJson('/api/orders?payment_status=paid&search=Rina')->assertStatus(200);
+        $this->assertCount(1, $searchRes->json());
+        $this->assertEquals($orderRes->json('invoice_number'), $searchRes->json('0.invoice_number'));
+
+        // Close shift
+        $closeRes = $this->actingAs($this->cashier1)->postJson('/api/shifts/close', [
+            'closing_cash' => 528750,
+        ])->assertStatus(200);
+        $this->assertEquals('closed', $closeRes->json('shift.status'));
     }
 }
