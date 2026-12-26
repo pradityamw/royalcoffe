@@ -405,24 +405,20 @@
 
             <div class="flex-1 overflow-y-auto space-y-2 pr-1">
                 <template x-for="tx in reprintResults" :key="tx.id">
-                    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-100 flex items-center justify-between gap-3 text-xs">
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                                <p class="font-bold text-coffee-900" x-text="tx.invoice_number"></p>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-coffee-100 text-coffee-800" x-text="formatOrderType(tx)"></span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200 text-stone-700 uppercase" x-text="tx.payment_method"></span>
+                    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <p class="font-bold text-coffee-900 whitespace-nowrap" x-text="tx.invoice_number"></p>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-coffee-100 text-coffee-800 whitespace-nowrap" x-text="formatOrderType(tx)"></span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-200 text-stone-700 uppercase whitespace-nowrap" x-text="tx.payment_method"></span>
                             </div>
-                            <p class="text-stone-600 mt-0.5" x-text="tx.customer_name + ' • ' + formatDateTime(tx.created_at)"></p>
+                            <p class="text-stone-500 text-[11px] truncate" x-text="tx.customer_name + ' • ' + formatDateTime(tx.created_at)"></p>
                         </div>
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                            <p class="font-bold text-stone-900 mr-1" x-text="window.formatRupiah(tx.total)"></p>
+                        <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-200/70 flex-shrink-0">
+                            <p class="font-bold text-stone-900 text-sm whitespace-nowrap" x-text="window.formatRupiah(tx.total)"></p>
                             <button @click="triggerReprint(tx)"
-                                    class="px-3 py-1.5 bg-coffee-700 hover:bg-coffee-800 text-white rounded-lg text-[11px] font-bold cursor-pointer">
+                                    class="px-3.5 py-1.5 bg-coffee-700 hover:bg-coffee-800 text-white rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap">
                                 Cetak Ulang
-                            </button>
-                            <button x-show="tx.order_status !== 'cancelled'" @click="rollbackOrder(tx)"
-                                    class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer">
-                                Rollback
                             </button>
                         </div>
                     </div>
