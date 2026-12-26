@@ -30,7 +30,7 @@
     </div>
 
     <!-- KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white p-5 rounded-2xl border border-stone-200/70 shadow-sm">
             <p class="text-xs font-semibold text-stone-400 uppercase tracking-wider">Penjualan Hari Ini</p>
             <p class="text-2xl font-bold text-coffee-950 mt-2" x-text="window.formatRupiah(stats.salesToday)"></p>
@@ -45,13 +45,6 @@
             <p class="text-xs font-semibold text-stone-400 uppercase tracking-wider">Total Pesanan</p>
             <p class="text-2xl font-bold text-coffee-950 mt-2" x-text="stats.totalOrdersCount"></p>
             <p class="text-xs text-stone-500 font-medium mt-1">Semua pesanan tercatat</p>
-        </div>
-        <div class="bg-white p-5 rounded-2xl border border-stone-200/70 shadow-sm">
-            <p class="text-xs font-semibold text-stone-400 uppercase tracking-wider">Okupansi Meja</p>
-            <p class="text-2xl font-bold text-coffee-950 mt-2">
-                <span x-text="stats.occupiedTables"></span> / <span x-text="stats.totalTablesCount"></span>
-            </p>
-            <p class="text-xs text-stone-500 font-medium mt-1">Meja terisi saat ini</p>
         </div>
     </div>
 
@@ -182,73 +175,48 @@
         </div>
     </div>
 
-    <!-- Recent Orders & Tables -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-stone-200/70 shadow-sm">
-            <h3 class="font-bold text-coffee-950 mb-4">Pesanan Terbaru</h3>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead>
-                        <tr class="border-b border-stone-100 text-stone-400 uppercase">
-                            <th class="pb-3 font-semibold">Invoice</th>
-                            <th class="pb-3 font-semibold">Pelanggan / Meja</th>
-                            <th class="pb-3 font-semibold">Total</th>
-                            <th class="pb-3 font-semibold">Pembayaran</th>
-                            <th class="pb-3 font-semibold">Status</th>
+    <!-- Recent Orders -->
+    <div class="bg-white p-6 rounded-2xl border border-stone-200/70 shadow-sm">
+        <h3 class="font-bold text-coffee-950 mb-4">Pesanan Terbaru</h3>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead>
+                    <tr class="border-b border-stone-100 text-stone-400 uppercase">
+                        <th class="pb-3 font-semibold">Invoice</th>
+                        <th class="pb-3 font-semibold">Pelanggan / Tipe</th>
+                        <th class="pb-3 font-semibold">Total</th>
+                        <th class="pb-3 font-semibold">Pembayaran</th>
+                        <th class="pb-3 font-semibold">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                    <template x-for="o in orders.slice(0, 8)" :key="o.id">
+                        <tr class="hover:bg-stone-50/70">
+                            <td class="py-3 font-bold text-coffee-900" x-text="o.invoice_number"></td>
+                            <td class="py-3">
+                                <p class="font-semibold text-stone-800" x-text="o.customer_name || 'Guest'"></p>
+                                <p class="text-[11px] text-stone-400" x-text="o.table ? o.table.table_number : (o.order_type === 'dine_in' ? 'Dine In' : 'Take Away')"></p>
+                            </td>
+                            <td class="py-3 font-bold text-stone-900" x-text="window.formatRupiah(o.total)"></td>
+                            <td class="py-3">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                      :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
+                                      x-text="o.payment_status + (o.payment_method ? ' (' + o.payment_method + ')' : '')"></span>
+                            </td>
+                            <td class="py-3">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase"
+                                      :class="{
+                                          'bg-rose-50 border-rose-200 text-rose-700': o.order_status === 'new',
+                                          'bg-amber-50 border-amber-200 text-amber-700': o.order_status === 'preparing',
+                                          'bg-emerald-50 border-emerald-200 text-emerald-700': o.order_status === 'ready',
+                                          'bg-stone-100 border-stone-200 text-stone-600': o.order_status === 'completed' || o.order_status === 'cancelled'
+                                      }"
+                                      x-text="o.order_status"></span>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody class="divide-y divide-stone-100">
-                        <template x-for="o in orders.slice(0, 8)" :key="o.id">
-                            <tr class="hover:bg-stone-50/70">
-                                <td class="py-3 font-bold text-coffee-900" x-text="o.invoice_number"></td>
-                                <td class="py-3">
-                                    <p class="font-semibold text-stone-800" x-text="o.customer_name || 'Guest'"></p>
-                                    <p class="text-[11px] text-stone-400" x-text="o.table ? o.table.table_number : 'Takeaway / Kasir'"></p>
-                                </td>
-                                <td class="py-3 font-bold text-stone-900" x-text="window.formatRupiah(o.total)"></td>
-                                <td class="py-3">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
-                                          :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
-                                          x-text="o.payment_status + (o.payment_method ? ' (' + o.payment_method + ')' : '')"></span>
-                                </td>
-                                <td class="py-3">
-                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase"
-                                          :class="{
-                                              'bg-rose-50 border-rose-200 text-rose-700': o.order_status === 'new',
-                                              'bg-amber-50 border-amber-200 text-amber-700': o.order_status === 'preparing',
-                                              'bg-emerald-50 border-emerald-200 text-emerald-700': o.order_status === 'ready',
-                                              'bg-stone-100 border-stone-200 text-stone-600': o.order_status === 'completed' || o.order_status === 'cancelled'
-                                          }"
-                                          x-text="o.order_status"></span>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div class="bg-white p-6 rounded-2xl border border-stone-200/70 shadow-sm">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-bold text-coffee-950">Status Meja Live</h3>
-                <a href="{{ route('dashboard.tables') }}" class="text-xs font-bold text-coffee-700 hover:underline">Kelola</a>
-            </div>
-            <div class="grid grid-cols-2 gap-2.5">
-                <template x-for="t in tables" :key="t.id">
-                    <div class="p-3 rounded-xl border text-xs flex items-center justify-between"
-                         :class="{
-                             'bg-emerald-50 border-emerald-200 text-emerald-800': t.status === 'available',
-                             'bg-rose-50 border-rose-200 text-rose-800': t.status === 'occupied',
-                             'bg-amber-50 border-amber-200 text-amber-800': t.status === 'reserved'
-                         }">
-                        <div>
-                            <p class="font-bold" x-text="t.table_number"></p>
-                            <p class="text-[10px] uppercase font-semibold opacity-75" x-text="t.status"></p>
-                        </div>
-                        <span x-show="t.calling_waiter" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping" title="Memanggil pelayan"></span>
-                    </div>
-                </template>
-            </div>
+                    </template>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
@@ -256,6 +224,8 @@
 
 @push('scripts')
 <script>
+let ownerSalesChartInstance = null;
+
 function ownerDashboard() {
     return {
         orders: [],
@@ -266,7 +236,6 @@ function ownerDashboard() {
         cashflow: {},
         activeTopTab: 'drinks',
         isDemoData: false,
-        chartInstance: null,
 
         get stats() {
             const today = new Date().toISOString().split('T')[0];
@@ -316,6 +285,7 @@ function ownerDashboard() {
 
             const map = {};
             this.orders.forEach(o => {
+                if (o.order_status === 'cancelled' || o.payment_status === 'refunded') return;
                 (o.order_items || []).forEach(item => {
                     const p = item.product;
                     if (!p) return;
@@ -328,8 +298,14 @@ function ownerDashboard() {
             });
 
             const list = Object.values(map);
-            const drinkKeys = ['coffee', 'tea', 'milk', 'drink', 'beverage', 'minuman'];
-            const foodKeys = ['pastry', 'bakery', 'food', 'course', 'snack', 'camilan', 'makanan'];
+            const drinkKeys = [
+                'coffee', 'tea', 'milk', 'drink', 'beverage', 'minuman',
+                'juice', 'smoothies', 'mocktail', 'yakult', 'matcha', 'beer', 'signature'
+            ];
+            const foodKeys = [
+                'pastry', 'bakery', 'food', 'course', 'snack', 'camilan', 'makanan',
+                'bite', 'salad', 'burger', 'panini', 'pasta', 'pizza', 'main', 'dessert', 'vegetarian'
+            ];
             const keys = type === 'drink' ? drinkKeys : foodKeys;
 
             return list
@@ -379,45 +355,54 @@ function ownerDashboard() {
         },
 
         renderChart() {
-            const ctx = document.getElementById('ownerSalesChart');
-            if (!ctx || !window.Chart) return;
+            this.$nextTick(() => {
+                const ctx = document.getElementById('ownerSalesChart');
+                if (!ctx || !window.Chart) return;
 
-            const weekdayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-            let labels = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
-            let data = [240000, 310000, 290000, 420000, 580000, 850000, 920000];
+                const weekdayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                let labels = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+                let data = [240000, 310000, 290000, 420000, 580000, 850000, 920000];
 
-            if (!this.isDemoData) {
-                const groups = {};
-                this.orders.forEach(o => {
-                    if (o.payment_status !== 'paid' || o.order_status === 'cancelled') return;
-                    const dayName = weekdayNames[new Date(o.created_at).getDay()];
-                    groups[dayName] = (groups[dayName] || 0) + Number(o.total);
-                });
-                labels = weekdayNames;
-                data = weekdayNames.map(n => groups[n] || 0);
-            }
-
-            if (this.chartInstance) this.chartInstance.destroy();
-            this.chartInstance = new window.Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels,
-                    datasets: [{
-                        label: 'Penjualan (Rp)',
-                        data,
-                        borderColor: '#6f4225',
-                        backgroundColor: 'rgba(111, 66, 37, 0.12)',
-                        fill: true,
-                        tension: 0.35,
-                        pointRadius: 4,
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true } }
+                if (!this.isDemoData) {
+                    const groups = {};
+                    this.orders.forEach(o => {
+                        if (o.payment_status !== 'paid' || o.order_status === 'cancelled') return;
+                        const dayName = weekdayNames[new Date(o.created_at).getDay()];
+                        groups[dayName] = (groups[dayName] || 0) + Number(o.total);
+                    });
+                    labels = weekdayNames;
+                    data = weekdayNames.map(n => groups[n] || 0);
                 }
+
+                const existing = window.Chart.getChart(ctx);
+                if (existing) existing.destroy();
+                if (ownerSalesChartInstance) {
+                    ownerSalesChartInstance.destroy();
+                    ownerSalesChartInstance = null;
+                }
+
+                ownerSalesChartInstance = new window.Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: 'Penjualan (Rp)',
+                            data,
+                            borderColor: '#6f4225',
+                            backgroundColor: 'rgba(111, 66, 37, 0.12)',
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 4,
+                        }]
+                    },
+                    options: {
+                        animation: false,
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
             });
         }
     };
