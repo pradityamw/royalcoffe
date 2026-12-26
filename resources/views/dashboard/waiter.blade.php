@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Dashboard Pelayan - Royall Coffe')
+@section('title', 'Dashboard Pelayan - Te_NangCoffee')
 @section('page-title', 'Dashboard Pelayan')
 
 @section('content')
@@ -87,7 +87,7 @@
     <!-- Thermal Receipt Print Target -->
     <div id="thermal-receipt" class="print-only" x-show="activePrintOrder">
         <div class="text-center border-b border-dashed border-black pb-2 mb-2">
-            <h2 class="font-bold text-base">ROYALL COFFE</h2>
+            <h2 class="font-bold text-base">Te_NangCoffee</h2>
             <p class="text-[10px]">Struk Pembayaran Pelanggan</p>
         </div>
         <template x-if="activePrintOrder">

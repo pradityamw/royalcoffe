@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Kitchen Display System - Royall Coffe')
+@section('title', 'Kitchen Display System - Te_NangCoffee')
 @section('page-title', 'Kitchen Display (KDS)')
 
 @section('content')

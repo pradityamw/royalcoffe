@@ -49,7 +49,7 @@
                 </svg>
             </div>
             <div>
-                <h1 class="font-bold text-coffee-950 text-sm leading-none">Royall Coffe</h1>
+                <h1 class="font-bold text-coffee-950 text-sm leading-none">Te_NangCoffee</h1>
                 <p class="text-[10px] text-stone-400 mt-0.5">Management System</p>
             </div>
             <button class="lg:hidden ml-auto text-stone-400 hover:text-stone-700" @click="sidebarOpen = false">&times;</button>

@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Dashboard Owner - Royall Coffe')
+@section('title', 'Dashboard Owner - Te_NangCoffee')
 @section('page-title', 'Dashboard Analytics')
 
 @section('content')

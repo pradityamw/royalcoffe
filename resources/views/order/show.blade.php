@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Pesan Menu - Royall Coffe')
+@section('title', 'Pesan Menu - Te_NangCoffee')
 
 @section('body')
 <div x-data="customerOrder()" x-init="init()" class="min-h-screen bg-coffee-50 pb-24">
@@ -9,9 +9,9 @@
         <header class="bg-white/90 border-b border-coffee-200/40 px-4 py-3.5">
             <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-coffee-700 text-white flex items-center justify-center font-bold">R</div>
+                    <div class="w-9 h-9 rounded-xl bg-coffee-700 text-white flex items-center justify-center font-bold">T</div>
                     <div>
-                        <h1 class="font-bold text-coffee-950 text-sm leading-tight">Royall Coffe</h1>
+                        <h1 class="font-bold text-coffee-950 text-sm leading-tight">Te_NangCoffee</h1>
                         <p class="text-xs text-stone-500" x-text="table ? table.table_number : 'Meja Tidak Ditemukan'"></p>
                     </div>
                 </div>

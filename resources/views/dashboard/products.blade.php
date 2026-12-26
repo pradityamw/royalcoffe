@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Produk & Kategori - Royall Coffe')
+@section('title', 'Produk & Kategori - Te_NangCoffee')
 @section('page-title', 'Produk & Kategori')
 
 @section('content')

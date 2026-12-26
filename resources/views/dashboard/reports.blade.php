@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Laporan Keuangan - Royall Coffe')
+@section('title', 'Laporan Keuangan - Te_NangCoffee')
 @section('page-title', 'Laporan Keuangan')
 
 @section('content')
@@ -223,13 +223,13 @@ function reportsPage() {
             })));
             window.XLSX.utils.book_append_sheet(wb, wsOrders, 'Penjualan');
             window.XLSX.utils.book_append_sheet(wb, wsExp, 'Pengeluaran');
-            window.XLSX.writeFile(wb, `Laporan-RoyallCoffe-${this.startDate}.xlsx`);
+            window.XLSX.writeFile(wb, `Laporan-Te_NangCoffee-${this.startDate}.xlsx`);
         },
 
         exportPDF() {
             if (!window.jsPDF) return;
             const doc = new window.jsPDF();
-            doc.text(`Laporan Keuangan Royall Coffe (${this.startDate} s/d ${this.endDate})`, 14, 15);
+            doc.text(`Laporan Keuangan Te_NangCoffee (${this.startDate} s/d ${this.endDate})`, 14, 15);
             window.autoTable(doc, {
                 startY: 22,
                 head: [['Keterangan', 'Nilai']],
@@ -239,7 +239,7 @@ function reportsPage() {
                     ['Laba Bersih', window.formatRupiah(this.netProfit)],
                 ]
             });
-            doc.save(`Laporan-RoyallCoffe-${this.startDate}.pdf`);
+            doc.save(`Laporan-Te_NangCoffee-${this.startDate}.pdf`);
         }
     };
 }

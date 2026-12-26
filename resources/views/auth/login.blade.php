@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Login - Royall Coffe')
+@section('title', 'Login - Te_NangCoffee')
 
 @section('body')
 <div class="min-h-screen flex items-center justify-center bg-coffee-50 p-4 sm:p-6 md:p-8 relative overflow-hidden">
@@ -15,7 +15,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zM6 1v3M10 1v3M14 1v3"/>
                     </svg>
                 </div>
-                <h1 class="text-2xl font-bold text-coffee-950">Royall Coffe</h1>
+                <h1 class="text-2xl font-bold text-coffee-950">Te_NangCoffee</h1>
                 <p class="text-sm text-stone-500 mt-1">Coffee Shop POS & Management System</p>
             </div>
 
@@ -63,7 +63,7 @@
 
         <div class="px-8 py-4 bg-stone-50 border-t border-stone-100 text-center">
             <p class="text-xs text-stone-400">
-                Akses sistem POS & Manajemen Royall Coffe.
+                Akses sistem POS & Manajemen Te_NangCoffee.
             </p>
         </div>
     </div>

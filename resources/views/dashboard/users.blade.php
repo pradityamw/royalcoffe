@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'User Management - Royall Coffe')
+@section('title', 'User Management - Te_NangCoffee')
 @section('page-title', 'User Management')
 
 @section('content')

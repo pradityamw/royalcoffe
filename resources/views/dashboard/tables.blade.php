@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Kelola Meja & QR - Royall Coffe')
+@section('title', 'Kelola Meja & QR - Te_NangCoffee')
 @section('page-title', 'Manajemen Meja & QR Code')
 
 @section('content')
@@ -102,7 +102,7 @@
         <div class="grid grid-cols-2 gap-6">
             <template x-for="t in printList" :key="t.id">
                 <div class="border-2 border-black rounded-xl p-6 text-center page-break-inside-avoid">
-                    <h2 class="text-xl font-bold mb-1">ROYALL COFFE</h2>
+                    <h2 class="text-xl font-bold mb-1">Te_NangCoffee</h2>
                     <p class="text-sm font-semibold mb-3" x-text="t.table_number"></p>
                     <img :src="qrImages[t.id]" class="w-44 h-44 mx-auto mb-3" alt="QR">
                     <p class="text-xs">Scan untuk melihat menu &amp; memesan</p>

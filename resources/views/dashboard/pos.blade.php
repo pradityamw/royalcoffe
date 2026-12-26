@@ -1,6 +1,6 @@
 @extends('layouts.dashboard')
 
-@section('title', 'POS Kasir - Royall Coffe')
+@section('title', 'POS Kasir - Te_NangCoffee')
 @section('page-title', 'Point of Sale (POS)')
 
 @section('content')
@@ -438,7 +438,7 @@
     <!-- Thermal Receipt -->
     <div id="thermal-receipt" class="print-only" x-show="checkoutSuccessOrder">
         <div class="text-center border-b border-dashed border-black pb-2 mb-2">
-            <h2 class="font-bold text-base">ROYALL COFFE</h2>
+            <h2 class="font-bold text-base">Te_NangCoffee</h2>
             <p class="text-[10px]">Coffee Shop &amp; Eatery</p>
             <p x-show="isReprint" class="text-[10px] font-bold mt-0.5">[SALINAN / CETAK ULANG]</p>
         </div>
