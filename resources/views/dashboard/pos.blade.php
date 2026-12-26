@@ -437,36 +437,36 @@
 
     <!-- Thermal Receipt -->
     <div id="thermal-receipt" class="print-only" x-show="checkoutSuccessOrder">
-        <div class="text-center border-b border-dashed border-black pb-2 mb-2">
-            <h2 class="font-bold text-base">Te_NangCoffee</h2>
-            <p class="text-[10px]">Coffee Shop &amp; Eatery</p>
-            <p x-show="isReprint" class="text-[10px] font-bold mt-0.5">[SALINAN / CETAK ULANG]</p>
+        <div class="text-center border-b-2 border-dashed border-black pb-2 mb-2">
+            <h2 class="font-bold text-xl tracking-tight">Te_NangCoffee</h2>
+            <p class="text-xs font-semibold">Coffee Shop &amp; Eatery</p>
+            <p x-show="isReprint" class="text-xs font-bold mt-1">[SALINAN / CETAK ULANG]</p>
         </div>
         <template x-if="checkoutSuccessOrder">
-            <div class="text-[11px] space-y-1">
-                <p>Invoice: <span x-text="checkoutSuccessOrder.invoice_number"></span></p>
+            <div class="text-sm font-medium space-y-1 leading-snug">
+                <p>Invoice: <span class="font-bold" x-text="checkoutSuccessOrder.invoice_number"></span></p>
                 <p>Tanggal: <span x-text="formatDateTime(checkoutSuccessOrder.created_at)"></span></p>
-                <p>Pelanggan: <span x-text="checkoutSuccessOrder.customer_name"></span></p>
+                <p>Pelanggan: <span class="font-bold" x-text="checkoutSuccessOrder.customer_name"></span></p>
                 <p>Tipe: <span x-text="formatOrderType(checkoutSuccessOrder)"></span></p>
                 <p>Pembayaran: <strong x-text="formatPaymentMethod(checkoutSuccessOrder.payment_method)"></strong></p>
-                <hr class="border-dashed border-black my-1.5">
+                <hr class="border-t-2 border-dashed border-black my-2">
                 <template x-for="item in (checkoutSuccessOrder.order_items || [])" :key="item.id">
-                    <div class="flex justify-between">
+                    <div class="flex justify-between gap-2">
                         <span x-text="item.qty + 'x ' + (item.product ? item.product.name : 'Item')"></span>
-                        <span x-text="window.formatRupiah(item.subtotal)"></span>
+                        <span class="font-semibold whitespace-nowrap" x-text="window.formatRupiah(item.subtotal)"></span>
                     </div>
                 </template>
-                <hr class="border-dashed border-black my-1.5">
+                <hr class="border-t-2 border-dashed border-black my-2">
                 <div class="flex justify-between"><span>Subtotal</span><span x-text="window.formatRupiah(checkoutSuccessOrder.subtotal)"></span></div>
                 <div class="flex justify-between"><span>Pajak (15%)</span><span x-text="window.formatRupiah(checkoutSuccessOrder.tax)"></span></div>
-                <div class="flex justify-between font-bold"><span>TOTAL</span><span x-text="window.formatRupiah(checkoutSuccessOrder.total)"></span></div>
+                <div class="flex justify-between text-base font-bold pt-1"><span>TOTAL</span><span x-text="window.formatRupiah(checkoutSuccessOrder.total)"></span></div>
                 <template x-if="checkoutSuccessOrder.payment_method === 'cash' && checkoutSuccessOrder.cash_received !== null">
-                    <div class="space-y-0.5 pt-1 border-t border-dashed border-black">
+                    <div class="space-y-1 pt-1.5 border-t border-dashed border-black">
                         <div class="flex justify-between"><span>Tunai</span><span x-text="window.formatRupiah(checkoutSuccessOrder.cash_received)"></span></div>
                         <div class="flex justify-between font-bold"><span>Kembalian</span><span x-text="window.formatRupiah(checkoutSuccessOrder.cash_change || 0)"></span></div>
                     </div>
                 </template>
-                <p class="text-center mt-3 text-[10px]">Terima kasih atas kunjungan Anda!</p>
+                <p class="text-center mt-4 text-xs font-semibold">Terima kasih atas kunjungan Anda!</p>
             </div>
         </template>
     </div>

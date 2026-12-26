@@ -86,29 +86,29 @@
 
     <!-- Thermal Receipt Print Target -->
     <div id="thermal-receipt" class="print-only" x-show="activePrintOrder">
-        <div class="text-center border-b border-dashed border-black pb-2 mb-2">
-            <h2 class="font-bold text-base">Te_NangCoffee</h2>
-            <p class="text-[10px]">Struk Pembayaran Pelanggan</p>
+        <div class="text-center border-b-2 border-dashed border-black pb-2 mb-2">
+            <h2 class="font-bold text-xl tracking-tight">Te_NangCoffee</h2>
+            <p class="text-xs font-semibold">Struk Pembayaran Pelanggan</p>
         </div>
         <template x-if="activePrintOrder">
-            <div class="text-[11px] space-y-1">
-                <p>Invoice: <span x-text="activePrintOrder.invoice_number"></span></p>
+            <div class="text-sm font-medium space-y-1 leading-snug">
+                <p>Invoice: <span class="font-bold" x-text="activePrintOrder.invoice_number"></span></p>
                 <p>Meja: <span x-text="activePrintOrder.table ? activePrintOrder.table.table_number : 'Takeaway'"></span></p>
-                <p>Pelanggan: <span x-text="activePrintOrder.customer_name"></span></p>
+                <p>Pelanggan: <span class="font-bold" x-text="activePrintOrder.customer_name"></span></p>
                 <p>Pembayaran: <strong class="uppercase" x-text="activePrintOrder.payment_method || 'cash'"></strong></p>
-                <hr class="border-dashed border-black my-1.5">
+                <hr class="border-t-2 border-dashed border-black my-2">
                 <template x-for="item in (activePrintOrder.order_items || [])" :key="item.id">
-                    <div class="flex justify-between">
+                    <div class="flex justify-between gap-2">
                         <span x-text="item.qty + 'x ' + (item.product ? item.product.name : 'Item')"></span>
-                        <span x-text="window.formatRupiah(item.subtotal)"></span>
+                        <span class="font-semibold whitespace-nowrap" x-text="window.formatRupiah(item.subtotal)"></span>
                     </div>
                 </template>
-                <hr class="border-dashed border-black my-1.5">
-                <div class="flex justify-between font-bold">
+                <hr class="border-t-2 border-dashed border-black my-2">
+                <div class="flex justify-between text-base font-bold pt-1">
                     <span>TOTAL</span>
                     <span x-text="window.formatRupiah(activePrintOrder.total)"></span>
                 </div>
-                <p class="text-center mt-3 text-[10px]">Terima kasih atas kunjungan Anda!</p>
+                <p class="text-center mt-4 text-xs font-semibold">Terima kasih atas kunjungan Anda!</p>
             </div>
         </template>
     </div>
