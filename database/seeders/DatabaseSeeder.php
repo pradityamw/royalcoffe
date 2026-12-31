@@ -14,28 +14,28 @@ class DatabaseSeeder extends Seeder
         // 1. Users (Owner & Staff)
         $users = [
             [
-                'fullname' => 'Owner Utama',
-                'email' => 'owner@coffeeshop.com',
+                'fullname' => 'Owner Te_Nang',
+                'email' => 'owner@tenangcoffee.com',
                 'role' => 'owner',
-                'password' => Hash::make('password123'),
+                'password' => Hash::make('TenangOwner#2026'),
             ],
             [
-                'fullname' => 'Kasir Demo',
-                'email' => 'kasir@coffeeshop.com',
+                'fullname' => 'Kasir Te_Nang',
+                'email' => 'kasir@tenangcoffee.com',
                 'role' => 'cashier',
-                'password' => Hash::make('password123'),
+                'password' => Hash::make('TenangKasir#2026'),
             ],
             [
-                'fullname' => 'Kitchen Demo',
-                'email' => 'dapur@coffeeshop.com',
+                'fullname' => 'Dapur Te_Nang',
+                'email' => 'dapur@tenangcoffee.com',
                 'role' => 'kitchen',
-                'password' => Hash::make('password123'),
+                'password' => Hash::make('TenangDapur#2026'),
             ],
             [
-                'fullname' => 'Pelayan Demo',
-                'email' => 'pelayan@coffeeshop.com',
+                'fullname' => 'Pelayan Te_Nang',
+                'email' => 'pelayan@tenangcoffee.com',
                 'role' => 'waiter',
-                'password' => Hash::make('password123'),
+                'password' => Hash::make('TenangPelayan#2026'),
             ],
         ];
 

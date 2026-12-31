@@ -17,12 +17,12 @@ Pilihan akun cepat pada halaman login telah dinonaktifkan demi keamanan operasio
 
 | Peran (Role) | Nama Akun | Email Login | Password | Akses Utama |
 | :--- | :--- | :--- | :--- | :--- |
-| **Owner (Admin)** | Owner Utama | `owner@coffeeshop.com` | `password123` | Akses penuh seluruh sistem & laporan |
-| **Kasir** | Kasir Demo | `kasir@coffeeshop.com` | `password123` | POS Kasir, Shift Kasir & Kitchen Display |
-| **Dapur (Kitchen)** | Kitchen Demo | `dapur@coffeeshop.com` | `password123` | Kitchen Display System (KDS) |
-| **Pelayan (Waiter)** | Pelayan Demo | `pelayan@coffeeshop.com` | `password123` | Dashboard Pelayan & Konfirmasi Meja |
+| **Owner (Admin)** | Owner Te_Nang | `owner@tenangcoffee.com` | `TenangOwner#2026` | Akses penuh seluruh sistem & laporan |
+| **Kasir** | Kasir Te_Nang | `kasir@tenangcoffee.com` | `TenangKasir#2026` | POS Kasir, Shift Kasir & Kitchen Display |
+| **Dapur (Kitchen)** | Dapur Te_Nang | `dapur@tenangcoffee.com` | `TenangDapur#2026` | Kitchen Display System (KDS) |
+| **Pelayan (Waiter)** | Pelayan Te_Nang | `pelayan@tenangcoffee.com` | `TenangPelayan#2026` | Dashboard Pelayan & Konfirmasi Meja |
 
-> **Penting (Keamanan):** Setelah sistem aktif digunakan, **Owner** sangat disarankan untuk segera mengganti password bawaan (`password123`) atau membuat akun baru masing-masing karyawan melalui menu **User Management** (`/dashboard/users`).
+> **Penting (Keamanan):** Setelah sistem aktif digunakan, **Owner** tetap disarankan untuk mengganti password secara berkala atau menambah akun baru masing-masing karyawan melalui menu **User Management** (`/dashboard/users`).
 
 ---
 
