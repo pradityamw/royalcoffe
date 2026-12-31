@@ -44,21 +44,6 @@
                     Masuk ke Sistem
                 </button>
             </form>
-
-            <!-- Quick Demo Fill -->
-            <div class="mt-6 pt-5 border-t border-stone-100">
-                <p class="text-[11px] font-semibold text-stone-400 uppercase tracking-wider text-center mb-2.5">Akun Demo Cepat (Password: password123)</p>
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" @click="email='owner@coffeeshop.com'; password='password123'"
-                            class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-coffee-100 text-stone-700 cursor-pointer">Owner</button>
-                    <button type="button" @click="email='kasir@coffeeshop.com'; password='password123'"
-                            class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-coffee-100 text-stone-700 cursor-pointer">Kasir</button>
-                    <button type="button" @click="email='dapur@coffeeshop.com'; password='password123'"
-                            class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-coffee-100 text-stone-700 cursor-pointer">Dapur (KDS)</button>
-                    <button type="button" @click="email='pelayan@coffeeshop.com'; password='password123'"
-                            class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-stone-100 hover:bg-coffee-100 text-stone-700 cursor-pointer">Pelayan</button>
-                </div>
-            </div>
         </div>
 
         <div class="px-8 py-4 bg-stone-50 border-t border-stone-100 text-center">
